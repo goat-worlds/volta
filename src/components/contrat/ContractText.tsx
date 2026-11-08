@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { analyserContrat, morceauxEnLigne } from '../../lib/contratBlocs'
 
 /**
  * Le texte du contrat, rendu depuis sa source.
@@ -12,79 +13,24 @@ import { useMemo } from 'react'
  * contractuel des éléments que personne n'a prévus, et une dépendance de plus
  * à suivre pour afficher six balises.
  *
- * Ce qui n'est pas reconnu est rendu tel quel, en paragraphe. Un document
- * juridique ne doit jamais perdre une ligne parce qu'une syntaxe n'a pas été
- * comprise.
+ * Le découpage vit dans lib/contratBlocs.ts, partagé avec le PDF.
  */
-
-type Bloc =
-  | { type: 'titre'; niveau: 1 | 2 | 3; texte: string }
-  | { type: 'paragraphe'; texte: string }
-  | { type: 'puces'; items: string[] }
-  | { type: 'numeros'; items: string[] }
-
-/** Découpe le texte en blocs, dans l'ordre. */
-function analyser(source: string): Bloc[] {
-  const blocs: Bloc[] = []
-  let puces: string[] = []
-  let numeros: string[] = []
-
-  const viderListes = () => {
-    if (puces.length) {
-      blocs.push({ type: 'puces', items: puces })
-      puces = []
-    }
-    if (numeros.length) {
-      blocs.push({ type: 'numeros', items: numeros })
-      numeros = []
-    }
-  }
-
-  for (const ligne of source.split('\n')) {
-    const l = ligne.trim()
-    if (!l) {
-      viderListes()
-      continue
-    }
-    if (l.startsWith('### ')) {
-      viderListes()
-      blocs.push({ type: 'titre', niveau: 3, texte: l.slice(4) })
-    } else if (l.startsWith('## ')) {
-      viderListes()
-      blocs.push({ type: 'titre', niveau: 2, texte: l.slice(3) })
-    } else if (l.startsWith('# ')) {
-      viderListes()
-      blocs.push({ type: 'titre', niveau: 1, texte: l.slice(2) })
-    } else if (l.startsWith('- ')) {
-      if (numeros.length) viderListes()
-      puces.push(l.slice(2))
-    } else if (/^\d+\.\s/.test(l)) {
-      if (puces.length) viderListes()
-      numeros.push(l.replace(/^\d+\.\s/, ''))
-    } else {
-      viderListes()
-      blocs.push({ type: 'paragraphe', texte: l })
-    }
-  }
-  viderListes()
-  return blocs
-}
 
 /** Le gras du document, seul balisage en ligne employé. */
 function enLigne(texte: string) {
-  return texte.split(/(\*\*[^*]+\*\*)/g).map((morceau, i) =>
-    morceau.startsWith('**') && morceau.endsWith('**') ? (
+  return morceauxEnLigne(texte).map((morceau, i) =>
+    morceau.gras ? (
       <strong key={i} className="font-semibold text-acier-900">
-        {morceau.slice(2, -2)}
+        {morceau.texte}
       </strong>
     ) : (
-      <span key={i}>{morceau}</span>
+      <span key={i}>{morceau.texte}</span>
     ),
   )
 }
 
 export default function ContractText({ source }: { source: string }) {
-  const blocs = useMemo(() => analyser(source), [source])
+  const blocs = useMemo(() => analyserContrat(source), [source])
 
   return (
     <div className="text-sm leading-relaxed text-papier-700">

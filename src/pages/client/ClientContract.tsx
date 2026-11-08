@@ -5,7 +5,6 @@ import { useStore } from '../../store/StoreContext'
 import { Card, PageTitle } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import {
-  CONTRAT_FICHIER,
   CONTRAT_PREAMBULE,
   CONTRAT_SOUS_TITRE,
   CONTRAT_TEXTE,
@@ -13,6 +12,7 @@ import {
   CONTRAT_VERSION,
 } from '../../lib/contrat'
 import ContractText from '../../components/contrat/ContractText'
+import { telechargerContratPdf } from '../../lib/contratPdf'
 import { apiPost } from '../../store/api'
 import type { User } from '../../store/types'
 
@@ -94,7 +94,7 @@ export default function ClientContract() {
             </div>
           </div>
         </Card>
-        <Clauses />
+        <Clauses user={currentUser} />
       </div>
     )
   }
@@ -119,7 +119,7 @@ export default function ClientContract() {
             </div>
           </div>
         </Card>
-        <Clauses />
+        <Clauses user={currentUser} />
       </div>
     )
   }
@@ -133,7 +133,7 @@ export default function ClientContract() {
           : 'À lire et à signer pour activer votre compte entreprise.'}
       />
 
-      <Clauses />
+      <Clauses user={currentUser} />
 
       <Card className="p-5">
         <label className="flex cursor-pointer items-start gap-3">
@@ -185,18 +185,41 @@ export default function ClientContract() {
  * écrans sous le pli. Ici le document se lit où il est, et ce qu'on attend du
  * lecteur reste sous les yeux.
  *
- * Le téléchargement rend le fichier source, pas une reconstitution : c'est le
- * même texte que celui affiché, et il ne peut donc pas en différer.
+ * Le téléchargement donne un PDF, que le fournisseur ou l'entreprise peut
+ * garder, imprimer ou transmettre : un fichier .md ne s'ouvrait correctement
+ * chez personne. Il est mis en page depuis le même texte que celui affiché,
+ * avec le logo VOLTA, la fiche de la société du compte et, une fois signé,
+ * la date et la version acceptées.
  */
-function Clauses() {
-  const telecharger = () => {
-    const fichier = new Blob([CONTRAT_TEXTE], { type: 'text/markdown;charset=utf-8' })
-    const url = URL.createObjectURL(fichier)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = CONTRAT_FICHIER
-    a.click()
-    URL.revokeObjectURL(url)
+function Clauses({ user }: { user: User | null | undefined }) {
+  const toast = useToast()
+  const [prepare, setPrepare] = useState(false)
+
+  const telecharger = async () => {
+    setPrepare(true)
+    try {
+      await telechargerContratPdf(
+        user
+          ? {
+              qualite: user.role === 'SUPPLIER' ? 'Fournisseur' : 'Entreprise cliente',
+              nom: user.name,
+              entreprise: user.company,
+              rccm: user.rccm,
+              dfe: user.dfe,
+              email: user.email,
+              telephone: user.phone,
+              ville: user.city,
+              emailGerant: user.managerEmail,
+              signeLe: user.contractAcceptedAt,
+              valideLe: user.contractValidatedAt,
+            }
+          : null,
+      )
+    } catch (e) {
+      toast.fromError(e)
+    } finally {
+      setPrepare(false)
+    }
   }
 
   return (
@@ -209,11 +232,12 @@ function Clauses() {
         </div>
         <button
           type="button"
-          onClick={telecharger}
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-papier-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-btp-400"
+          onClick={() => void telecharger()}
+          disabled={prepare}
+          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-papier-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-btp-400 disabled:opacity-60"
         >
           <Download size={15} aria-hidden />
-          Télécharger
+          {prepare ? 'Préparation…' : 'Télécharger en PDF'}
         </button>
       </div>
 
