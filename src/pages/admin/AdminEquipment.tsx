@@ -213,7 +213,7 @@ export default function AdminEquipment() {
               <div><span className="text-slate-500">Propriétaire :</span> {users.find((u) => u.id === selected.supplierId)?.company}</div>
               <div><span className="text-slate-500">Localisation :</span> {selected.location}</div>
               <div><span className="text-slate-500">Marque / modèle :</span> {selected.brand} {selected.model}</div>
-              <div><span className="text-slate-500">Année :</span> {selected.year}</div>
+              <div><span className="text-slate-500">Année :</span> {selected.year || '—'}</div>
               <div><span className="text-slate-500">État déclaré :</span> {selected.declaredCondition}</div>
               <div><span className="text-slate-500">Prix / heure :</span> {fmtPrice(selected.pricePerDay)}</div>
             </div>

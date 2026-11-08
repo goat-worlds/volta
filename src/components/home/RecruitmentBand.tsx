@@ -18,6 +18,7 @@ const TRADES = [
   'Mécanicien',
   'Hydraulicien',
   'Électricien',
+  'Climatisation',
   'Vérificateur',
   'Opérateurs d’engins',
   'Soudeur',

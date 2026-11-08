@@ -18,6 +18,8 @@ public class Report {
     public String inspectionId;
     public String equipmentId;
     public String submittedAt;
+    /** Dernière modification après transmission, tant que la décision n'est pas prise. */
+    public String updatedAt;
     @Column(columnDefinition = "TEXT")
     public String summary;
     @Convert(converter = JsonConverters.ChecklistConverter.class)

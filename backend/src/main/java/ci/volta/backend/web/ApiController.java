@@ -219,6 +219,15 @@ public class ApiController {
         return service.setPriceFloor(id, body == null ? null : body.amount());
     }
 
+    public record ForRentBody(boolean forRent) {
+    }
+
+    /** « À louer » : l'offre de location que le fournisseur bascule sur son engin. */
+    @PostMapping("/equipment/{id}/for-rent")
+    public Equipment setForRent(@PathVariable String id, @RequestBody ForRentBody body) {
+        return service.setForRent(id, body.forRent());
+    }
+
     @PostMapping("/equipment/{id}/submit")
     public Equipment submitEquipment(@PathVariable String id) {
         return service.submitEquipment(id);
@@ -287,6 +296,12 @@ public class ApiController {
     @ResponseStatus(HttpStatus.CREATED)
     public Report submitReport(@PathVariable String id, @RequestBody ReportRequest body) {
         return service.submitReport(id, body.summary(), body.checklist());
+    }
+
+    /** Complète un rapport transmis, tant que l'administration n'a pas décidé. */
+    @PutMapping("/inspections/{id}/report")
+    public Report updateReport(@PathVariable String id, @RequestBody ReportRequest body) {
+        return service.updateReport(id, body.summary(), body.checklist());
     }
 
     @PostMapping("/rental-requests")

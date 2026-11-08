@@ -88,6 +88,7 @@ interface Store {
   startInspection: (inspectionId: string) => Promise<void>
   updateChecklist: (inspectionId: string, checklist: ChecklistItem[]) => Promise<void>
   submitReport: (inspectionId: string, summary: string, checklist: ChecklistItem[]) => Promise<void>
+  updateReport: (inspectionId: string, summary: string, checklist: ChecklistItem[]) => Promise<void>
   updateFindings: (inspectionId: string, findings: InspectionFindings) => Promise<void>
   rejectEquipment: (equipmentId: string) => Promise<void>
   referenceEquipment: (equipmentId: string, level: Level) => Promise<void>
@@ -692,6 +693,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async submitReport(inspectionId, summary, checklist) {
         await apiPost(`/inspections/${inspectionId}/report`, { summary, checklist })
+        await reload()
+      },
+
+      async updateReport(inspectionId, summary, checklist) {
+        await apiPut(`/inspections/${inspectionId}/report`, { summary, checklist })
         await reload()
       },
 

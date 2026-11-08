@@ -173,6 +173,9 @@ const TRADES = opts(
   'Mécanicien engins',
   'Électricien',
   'Électromécanicien',
+  // Les cabines d'engins, les groupes et les bases vie sont climatisés : le
+  // frigoriste intervient sur le parc comme les autres métiers.
+  'Technicien climatisation',
   'Technicien de maintenance',
   'Opérateurs d’engins',
   'Soudeur',
@@ -188,6 +191,7 @@ const SKILLS = opts(
   'Hydraulique',
   'Électricité',
   'Électromécanique',
+  'Climatisation',
   'Diagnostic',
   'Maintenance préventive',
   'Maintenance corrective',

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import { CheckCircle2, AlertTriangle, XCircle, MinusCircle, ClipboardCheck, User as UserIcon, Calendar } from 'lucide-react'
+import { CheckCircle2, AlertTriangle, XCircle, MinusCircle, ClipboardCheck, User as UserIcon, Calendar, FileText } from 'lucide-react'
+import { PrivateImage, PrivateLink } from '../PrivateFile'
 import type { ChecklistItem, CheckResult, Inspection, Report, User } from '../../store/types'
-import ImageProtegee from '../ImageProtegee'
 
 /**
  * Constats d'inspection présentés à l'administration.
@@ -103,6 +103,11 @@ export default function InspectionReview({ inspection, report, inspector }: Prop
             <div>
               <div className="text-xs text-slate-500">Rapport transmis le</div>
               <div className="font-medium text-slate-900">{report?.submittedAt ?? 'Non transmis'}</div>
+              {report?.updatedAt && (
+                <div className="mt-0.5 text-xs text-amber-700">
+                  Complété le {new Date(report.updatedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -200,9 +205,25 @@ export default function InspectionReview({ inspection, report, inspector }: Prop
           <div className="mb-2 text-xs uppercase tracking-wide text-slate-500">Preuves photographiques</div>
           <div className="flex flex-wrap gap-2">
             {inspection.photos.map((p, i) => (
-              <ImageProtegee key={i} src={p} className="h-20 w-28 rounded border border-slate-200 object-cover" />
+              <PrivateImage key={i} src={p} className="h-20 w-28 rounded border border-slate-200 object-cover" />
             ))}
           </div>
+        </div>
+      )}
+
+      {inspection?.customsDocuments && inspection.customsDocuments.length > 0 && (
+        <div>
+          <div className="mb-2 text-xs uppercase tracking-wide text-slate-500">Papiers de douane</div>
+          <ul className="space-y-1">
+            {inspection.customsDocuments.map((doc) => (
+              <li key={doc} className="flex items-center gap-2 text-sm">
+                <FileText size={14} className="shrink-0 text-slate-400" />
+                <PrivateLink href={doc} className="truncate text-acier-700 hover:underline">
+                  {doc.split('/').pop()}
+                </PrivateLink>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

@@ -20,7 +20,7 @@ const FIELD =
 const LABEL = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-papier-600'
 
 export default function Catalogue() {
-  const { equipment, categories, users } = useStore()
+  const { equipment, categories } = useStore()
   const [params] = useSearchParams()
   const [category, setCategory] = useState(params.get('categorie') ?? '')
   const [query, setQuery] = useState(params.get('q') ?? '')
@@ -186,7 +186,6 @@ export default function Catalogue() {
               <div className="grid grid-cols-2 gap-3 sm:gap-5">
                 {filtered.map((e, i) => {
                   const cat = categories.find((c) => c.id === e.categoryId)
-                  const supplier = users.find((u) => u.id === e.supplierId)
                   return (
                     <Reveal key={e.id} delay={(i % 3) * 0.06}>
                       <Link
@@ -202,14 +201,22 @@ export default function Catalogue() {
                         <div className="p-4">
                           <div className="flex items-start justify-between gap-2">
                             <div className="font-semibold text-acier-900">{e.name}</div>
-                            <LevelBadge level={e.level} />
+                            <div className="flex shrink-0 items-center gap-1">
+                              {e.forRent !== false && (
+                                <span className="rounded-full bg-btp-100 px-2 py-0.5 text-[10px] font-semibold text-btp-700">À louer</span>
+                              )}
+                              <LevelBadge level={e.level} />
+                            </div>
                           </div>
                           <div className="mt-1 text-xs text-papier-600">
-                            {cat?.name} · {e.brand} {e.model} · {e.year}
+                            {cat?.name} · {e.brand} {e.model}{e.year ? ` · ${e.year}` : ''}
                           </div>
                           <div className="flex items-center gap-1 text-xs text-papier-600">
                             <MapPin size={12} className="shrink-0 text-papier-300" />
-                            {e.location} · {supplier?.company}
+                            {/* Jamais le nom du fournisseur : le catalogue est la vitrine de
+                                VOLTA, consultée aussi par l'administration connectée, à qui le
+                                serveur, lui, donne les vrais noms. */}
+                            {e.location} · Partenaire VOLTA
                           </div>
                           <div className="mt-2 flex items-center justify-between">
                             <span className="font-bold text-btp-600">

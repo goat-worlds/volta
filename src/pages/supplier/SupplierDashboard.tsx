@@ -52,7 +52,7 @@ export default function SupplierDashboard() {
         subtitle="Voici un aperçu de votre activité sur VOLTA."
         actions={
           <Link to="/supplier/equipment/new" className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-amber-500">
-            + Ajouter un engin
+            + Ajouter un engin à louer
           </Link>
         }
       />

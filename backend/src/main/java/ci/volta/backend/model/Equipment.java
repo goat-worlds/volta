@@ -23,12 +23,33 @@ public class Equipment {
     public String categoryId;
     public String brand;
     public String model;
+    /** Année du modèle ; vide quand le fournisseur ne l'a pas donnée, jamais 0. */
     @Column(name = "model_year")
-    public int year;
-    public int hours;
+    public Integer year;
+    /**
+     * Heures compteur. Objet et non primitif : un compteur absent doit se
+     * distinguer d'un compteur à zéro, pour être refusé plutôt que d'entrer
+     * en base comme un engin neuf.
+     */
+    public Integer hours;
     public String location;
     public long pricePerDay;
     public boolean available;
+    /**
+     * L'engin est proposé à la location.
+     *
+     * Une offre commerciale que le fournisseur bascule à volonté, distincte de
+     * {@code available} (la machine est là, maintenant) et du cycle de
+     * vérification ({@code status}) : un engin peut être vérifié et publié sans
+     * être offert à la location — réservé à son propre chantier, ou mis en
+     * vente sur Volta Market. Ajouté sans toucher à {@code EquipmentWorkflow} :
+     * un douzième statut aurait demandé d'où il vient et où il mène, alors que
+     * cette information ne fait avancer aucun dossier.
+     *
+     * Nul pour les fiches antérieures : lu comme « à louer », ce qu'elles
+     * étaient toutes.
+     */
+    public Boolean forRent;
     public boolean withOperator;
     @Column(columnDefinition = "TEXT")
     public String description;

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, Download, FileSignature, ShieldCheck } from 'lucide-react'
+import { Clock, Download, FileSignature, Mail, ShieldCheck } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { Card, PageTitle } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
@@ -12,9 +12,9 @@ import {
   CONTRAT_VERSION,
 } from '../../lib/contrat'
 import ContractText from '../../components/contrat/ContractText'
-import { telechargerContratPdf } from '../../lib/contratPdf'
-import { renseignerContrat, type CocontractantContrat } from '../../lib/contratRenseigne'
-import { apiPost } from '../../store/api'
+import { CONTRAT_FICHIER_PDF, contratPdfBlob, telechargerContratPdf } from '../../lib/contratPdf'
+import { renseignerContrat, type CocontractantContrat, type SocieteVolta } from '../../lib/contratRenseigne'
+import { apiGet, apiPost, apiUpload } from '../../store/api'
 import type { User } from '../../store/types'
 
 /**
@@ -195,6 +195,24 @@ export default function ClientContract() {
 function Clauses({ user }: { user: User | null | undefined }) {
   const toast = useToast()
   const [prepare, setPrepare] = useState(false)
+  const [envoi, setEnvoi] = useState(false)
+  /*
+   * Génie Select, telle qu'elle signe pour VOLTA. Sans réponse du serveur, le
+   * contrat s'affiche quand même, sans les numéros de la société : mieux vaut
+   * une partie VOLTA sobre qu'un contrat qui ne s'ouvre pas.
+   */
+  const [societe, setSociete] = useState<(SocieteVolta & { emailActif?: boolean }) | null>(null)
+  useEffect(() => {
+    let actif = true
+    apiGet<SocieteVolta & { emailActif?: boolean }>('/public/societe')
+      .then((s) => {
+        if (actif) setSociete(s)
+      })
+      .catch(() => {})
+    return () => {
+      actif = false
+    }
+  }, [])
 
   const cocontractant: CocontractantContrat | null = user
     ? {
@@ -215,11 +233,28 @@ function Clauses({ user }: { user: User | null | undefined }) {
   const telecharger = async () => {
     setPrepare(true)
     try {
-      await telechargerContratPdf(cocontractant)
+      await telechargerContratPdf(cocontractant, societe)
     } catch (e) {
       toast.fromError(e)
     } finally {
       setPrepare(false)
+    }
+  }
+
+  /** Le dernier contrat généré, envoyé à l'adresse du compte. */
+  const envoyer = async () => {
+    setEnvoi(true)
+    try {
+      const pdf = await contratPdfBlob(cocontractant, societe)
+      const { destinataire } = await apiUpload<{ destinataire: string }>(
+        '/me/contract/email',
+        new File([pdf], CONTRAT_FICHIER_PDF, { type: 'application/pdf' }),
+      )
+      toast.success('Contrat envoyé', `Le PDF est parti à ${destinataire}.`)
+    } catch (e) {
+      toast.fromError(e)
+    } finally {
+      setEnvoi(false)
     }
   }
 
@@ -240,6 +275,17 @@ function Clauses({ user }: { user: User | null | undefined }) {
           <Download size={15} aria-hidden />
           {prepare ? 'Préparation…' : 'Télécharger en PDF'}
         </button>
+        {societe?.emailActif && user?.email && (
+          <button
+            type="button"
+            onClick={() => void envoyer()}
+            disabled={envoi}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-papier-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-btp-400 disabled:opacity-60"
+          >
+            <Mail size={15} aria-hidden />
+            {envoi ? 'Envoi…' : 'Recevoir par e-mail'}
+          </button>
+        )}
       </div>
 
       <p className="mt-4 rounded-lg bg-papier-50 px-4 py-3 text-sm leading-relaxed text-papier-700">
@@ -247,7 +293,7 @@ function Clauses({ user }: { user: User | null | undefined }) {
       </p>
 
       <div className="mt-4 max-h-[60vh] overflow-y-auto rounded-lg border border-papier-200 p-4 sm:p-5">
-        <ContractText source={renseignerContrat(CONTRAT_TEXTE, cocontractant)} />
+        <ContractText source={renseignerContrat(CONTRAT_TEXTE, cocontractant, societe)} />
       </div>
     </Card>
   )

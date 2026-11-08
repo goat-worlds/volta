@@ -108,7 +108,7 @@ const TREE: NavSection[] = [
     id: 'resources',
     label: 'Ressources',
     items: [
-      { to: '/supplier/equipment/new', label: 'Ajouter un engin', icon: Plus, roles: ['SUPPLIER'] },
+      { to: '/supplier/equipment/new', label: 'Ajouter un engin à louer', icon: Plus, roles: ['SUPPLIER'] },
       { to: '/supplier/equipment', label: 'Mes ressources', icon: Truck, roles: ['SUPPLIER'] },
       { to: '/supplier/anomalies', label: 'Anomalies', icon: AlertOctagon, roles: ['SUPPLIER'] },
 

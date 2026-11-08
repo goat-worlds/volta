@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, FileText, Plus, Send, Truck } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
+import { apiPost } from '../../store/api'
 import {
   Card,
   EmptyState,
@@ -31,13 +32,27 @@ const PROGRESS: Record<EquipmentStatus, number> = {
 }
 
 export default function SupplierEquipment() {
-  const { equipment, inspections, reports, users, submitEquipment, currentUser } = useStore()
+  const { equipment, inspections, reports, users, submitEquipment, currentUser, reload } = useStore()
   const toast = useToast()
   const [openId, setOpenId] = useState<string | null>(null)
   const [sending, setSending] = useState<string | null>(null)
 
   // Le parc du compte connecté, et lui seul.
   const mine = equipment.filter((e) => e.supplierId === currentUser?.id)
+
+  /** « À louer » se bascule à tout moment, sans repasser par la vérification. */
+  const basculerLocation = async (id: string, forRent: boolean) => {
+    setSending(id)
+    try {
+      await apiPost(`/equipment/${id}/for-rent`, { forRent })
+      await reload()
+      toast.success(forRent ? 'Engin mis à louer' : 'Engin retiré de la location')
+    } catch (error) {
+      toast.fromError(error, 'Modification refusée')
+    } finally {
+      setSending(null)
+    }
+  }
 
   const submit = async (id: string, name: string) => {
     setSending(id)
@@ -68,7 +83,7 @@ export default function SupplierEquipment() {
             className="inline-flex items-center gap-2 rounded-lg bg-btp-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-btp-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-btp-400 focus-visible:ring-offset-2"
           >
             <Plus size={16} />
-            Ajouter un engin
+            Ajouter un engin à louer
           </Link>
         }
       />
@@ -84,7 +99,7 @@ export default function SupplierEquipment() {
               className="inline-flex items-center gap-2 rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600"
             >
               <Plus size={16} />
-              Ajouter un engin
+              Ajouter un engin à louer
             </Link>
           }
         />
@@ -116,9 +131,12 @@ export default function SupplierEquipment() {
                       </span>
                       <StatusBadge status={e.status} />
                       <LevelBadge level={e.level} />
+                      {e.forRent !== false && (
+                        <span className="rounded-full bg-btp-100 px-2 py-0.5 text-[11px] font-semibold text-btp-700">À louer</span>
+                      )}
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
-                      {e.brand} {e.model} · {e.year} · {fmtPrice(e.pricePerDay)} / heure
+                      {e.brand} {e.model}{e.year ? ` · ${e.year}` : ''} · {fmtPrice(e.pricePerDay)} / heure
                     </div>
                     <div className="mt-2 flex items-center gap-3">
                       <div className="w-full max-w-xs">
@@ -139,6 +157,13 @@ export default function SupplierEquipment() {
                         {sending === e.id ? 'Envoi…' : 'Soumettre'}
                       </button>
                     )}
+                    <button
+                      onClick={() => void basculerLocation(e.id, e.forRent === false)}
+                      disabled={sending === e.id}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-acier-800 transition hover:border-btp-400 hover:text-btp-600 disabled:opacity-50"
+                    >
+                      {e.forRent === false ? 'Mettre à louer' : 'Retirer de la location'}
+                    </button>
                     <button
                       onClick={() => setOpenId(open ? null : e.id)}
                       aria-expanded={open}

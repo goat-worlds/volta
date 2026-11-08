@@ -252,7 +252,7 @@ export default function EquipmentDetail() {
             </Card>
             <Card className="flex items-center gap-2 p-3">
               <Calendar size={15} className="shrink-0 text-papier-600" />
-              Année : {eq.year}
+              Année : {eq.year || '—'}
             </Card>
             <Card className="flex items-center gap-2 p-3">
               <Gauge size={15} className="shrink-0 text-papier-600" />

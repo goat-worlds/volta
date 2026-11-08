@@ -29,9 +29,15 @@ import { TELEPHONE } from '../lib/siteNav'
  * sans émetteur — ce qui inquiète plus que l'anonymat.
  */
 
-/** Ce que le client lit en face de lui. Le fournisseur, lui, n'est pas nommé. */
-export function supplierLabel(supplier: User | undefined): string {
-  return supplier?.company || supplier?.name || 'Partenaire VOLTA'
+/**
+ * Ce que le client lit en face de lui. Le fournisseur, lui, n'est pas nommé.
+ *
+ * Le libellé est fixe et ne dépend plus de ce que le serveur renvoie : ces
+ * blocs s'affichent aussi quand un administrateur parcourt les pages client,
+ * et il reçoit, lui, les vrais noms.
+ */
+export function supplierLabel(_supplier?: User | undefined): string {
+  return 'Partenaire VOLTA'
 }
 
 export function SupplierIdentityCompact({

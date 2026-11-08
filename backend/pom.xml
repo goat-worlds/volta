@@ -55,6 +55,16 @@
 		</dependency>
 
 		<!--
+			Envoi des e-mails (contrats, adresse générale). Le serveur SMTP et ses
+			identifiants viennent uniquement des variables d'environnement : voir
+			MailService et .env.prod.example.
+		-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+
+		<!--
 			Actuator, pour le seul point /actuator/health : l'hébergeur sonde la
 			disponibilité du service et le service de monitoring l'empêche de
 			s'endormir. L'exposition est restreinte à « health » dans

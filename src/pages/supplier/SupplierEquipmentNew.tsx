@@ -14,19 +14,26 @@ export default function SupplierEquipmentNew() {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [saving, setSaving] = useState(false)
+  /*
+   * Aucune valeur pré-remplie : une année, un compteur ou un prix proposés
+   * d'office finissaient sur des fiches que le fournisseur n'avait pas
+   * relues — un engin « de 2020 à 100 000 FCFA » qui n'était ni l'un ni
+   * l'autre. Les nombres sont tenus en texte tant qu'ils sont saisis, pour
+   * qu'un champ vide reste vide et ne devienne pas zéro.
+   */
   const [form, setForm] = useState({
     name: '',
-    categoryId: categories[0]?.id ?? '',
+    categoryId: '',
     brand: '',
     model: '',
-    year: 2020,
-    hours: 0,
-    location: "Abidjan, Côte d'Ivoire",
-    pricePerDay: 100000,
-    available: true,
+    year: '',
+    hours: '',
+    location: '',
+    pricePerDay: '',
+    available: false,
     withOperator: false,
     description: '',
-    declaredCondition: 'Bon état',
+    declaredCondition: '',
     // Les caractéristiques de plaque, telles qu'elles sont écrites sur l'engin.
     power: '',
     operatingWeight: '',
@@ -49,6 +56,29 @@ export default function SupplierEquipmentNew() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [documents, setDocuments] = useState<{ name: string; type: string }[]>([])
+  const [tente, setTente] = useState(false)
+  const [erreurEnvoi, setErreurEnvoi] = useState<string | null>(null)
+
+  /*
+   * Les quatre champs obligatoires du haut de l'étape 2. Le serveur les exige
+   * aussi (VoltaService.checkRequiredFields) : ces messages ne servent qu'à
+   * le dire avant l'envoi, au bon endroit.
+   */
+  const prix = Number(form.pricePerDay)
+  const plancherSaisi = Number(form.priceFloor)
+  const erreurs: Partial<Record<'hours' | 'pricePerDay' | 'priceFloor' | 'location', string>> = {}
+  if (form.hours.trim() === '') erreurs.hours = 'Le compteur est obligatoire.'
+  else if (Number(form.hours) < 0) erreurs.hours = 'Le compteur ne peut pas être négatif.'
+  if (form.pricePerDay.trim() === '') erreurs.pricePerDay = 'Le prix affiché est obligatoire.'
+  else if (!(prix > 0)) erreurs.pricePerDay = 'Le prix affiché doit être supérieur à zéro.'
+  if (form.priceFloor.trim() === '') erreurs.priceFloor = 'Le prix minimum est obligatoire.'
+  else if (!(plancherSaisi > 0)) erreurs.priceFloor = 'Le prix minimum doit être supérieur à zéro.'
+  else if (prix > 0 && plancherSaisi > prix) erreurs.priceFloor = 'Le prix minimum ne peut pas dépasser le prix affiché.'
+  if (!form.location.trim()) erreurs.location = 'La localisation est obligatoire.'
+  const etape2Valide = Object.keys(erreurs).length === 0
+  const erreurDe = (champ: keyof typeof erreurs) =>
+    tente && erreurs[champ] ? <p className="mt-1 text-xs font-medium text-red-600">{erreurs[champ]}</p> : null
+  const bord = (champ: keyof typeof erreurs) => (tente && erreurs[champ] ? ' border-red-400' : '')
 
   const input = 'w-full rounded-lg border border-slate-300 p-2 text-sm'
   const label = 'mb-1 block text-xs font-medium text-slate-500'
@@ -92,10 +122,19 @@ export default function SupplierEquipmentNew() {
 
   const finish = async (submit: boolean) => {
     setSaving(true)
+    setErreurEnvoi(null)
     try {
-      const { priceFloor, ...fiche } = form
+      const { priceFloor, year, hours, pricePerDay, ...fiche } = form
       const eq = await addEquipment({
         ...fiche,
+        // Ce formulaire est celui des engins à louer ; la vente passe par
+        // Volta Market. La mention se retire ensuite depuis « Mes engins ».
+        forRent: true,
+        // Une année non saisie reste vide : envoyée à 0, elle s'affichait
+        // « 0 » sur la fiche et au catalogue.
+        year: year.trim() ? Number(year) : null,
+        hours: Number(hours),
+        pricePerDay: Number(pricePerDay),
         photos: photos.length ? photos : [gallery[0].src],
         documents,
         // Le serveur ignore ce champ et retient l'utilisateur authentifié ;
@@ -119,6 +158,9 @@ export default function SupplierEquipmentNew() {
 
       if (submit) await submitEquipment(eq.id)
       navigate('/supplier/equipment')
+    } catch (err) {
+      // Le refus du serveur nomme le champ en cause : il est montré tel quel.
+      setErreurEnvoi(errorMessage(err, "L'engin n'a pas pu être enregistré."))
     } finally {
       setSaving(false)
     }
@@ -126,7 +168,7 @@ export default function SupplierEquipmentNew() {
 
   return (
     <div className="max-w-3xl">
-      <PageTitle title="Ajouter un engin" subtitle={`Étape ${step} sur 4`} />
+      <PageTitle title="Ajouter un engin à louer" subtitle={`Étape ${step} sur 4`} />
       <div className="mb-6">
         <ProgressBar value={step * 25} />
         <div className="mt-2 flex justify-between text-xs text-slate-500">
@@ -148,6 +190,7 @@ export default function SupplierEquipmentNew() {
               <div>
                 <label className={label}>Catégorie *</label>
                 <select className={input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+                  <option value="" disabled>Choisir une catégorie</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -163,11 +206,11 @@ export default function SupplierEquipmentNew() {
               </div>
               <div>
                 <label className={label}>Année</label>
-                <input type="number" className={input} value={form.year} onChange={(e) => setForm({ ...form, year: Number(e.target.value) })} />
+                <input type="number" className={input} placeholder="ex : 2019" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} />
               </div>
             </div>
             <button
-              disabled={!form.name || !form.brand || !form.model}
+              disabled={!form.name || !form.categoryId || !form.brand || !form.model}
               onClick={() => setStep(2)}
               className="justify-self-end rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
             >
@@ -180,27 +223,31 @@ export default function SupplierEquipmentNew() {
           <div className="grid gap-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className={label}>Heures compteur</label>
-                <input type="number" className={input} value={form.hours} onChange={(e) => setForm({ ...form, hours: Number(e.target.value) })} />
+                <label className={label} htmlFor="eq-compteur">Heures compteur *</label>
+                <input id="eq-compteur" type="number" min={0} placeholder="ex : 4 200" required className={input + bord('hours')} value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} />
+                {erreurDe('hours')}
               </div>
               <div>
-                <label className={label} htmlFor="eq-prix">Prix affiché / heure (FCFA)</label>
-                <input id="eq-prix" type="number" className={input} value={form.pricePerDay} onChange={(e) => setForm({ ...form, pricePerDay: Number(e.target.value) })} />
+                <label className={label} htmlFor="eq-prix">Prix affiché / heure (FCFA) *</label>
+                <input id="eq-prix" type="number" min={1} placeholder="ex : 25 000" required className={input + bord('pricePerDay')} value={form.pricePerDay} onChange={(e) => setForm({ ...form, pricePerDay: e.target.value })} />
+                {erreurDe('pricePerDay')}
                 <p className="mt-1 text-xs text-slate-500">
                   C’est la première proposition faite au client.
                 </p>
               </div>
               <div>
-                <label className={label} htmlFor="eq-plancher">Votre prix minimum / heure (FCFA)</label>
+                <label className={label} htmlFor="eq-plancher">Votre prix minimum / heure (FCFA) *</label>
                 <input
                   id="eq-plancher"
                   type="number"
-                  min={0}
-                  placeholder="Facultatif"
-                  className={input}
+                  min={1}
+                  required
+                  placeholder="ex : 20 000"
+                  className={input + bord('priceFloor')}
                   value={form.priceFloor}
                   onChange={(e) => setForm({ ...form, priceFloor: e.target.value })}
                 />
+                {erreurDe('priceFloor')}
                 {/* Dit explicitement, parce que c'est la question que se pose
                     tout fournisseur avant de l'écrire : le client ne le voit
                     jamais. Il ne part avec aucune fiche ni aucun catalogue. */}
@@ -209,12 +256,14 @@ export default function SupplierEquipmentNew() {
                 </p>
               </div>
               <div>
-                <label className={label}>Localisation</label>
-                <input className={input} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+                <label className={label} htmlFor="eq-lieu">Localisation *</label>
+                <input id="eq-lieu" required placeholder="ex : Yopougon, Abidjan" className={input + bord('location')} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+                {erreurDe('location')}
               </div>
               <div>
                 <label className={label}>État déclaré</label>
                 <select className={input} value={form.declaredCondition} onChange={(e) => setForm({ ...form, declaredCondition: e.target.value })}>
+                  <option value="">Non précisé</option>
                   <option>Très bon état</option>
                   <option>Bon état</option>
                   <option>État moyen</option>
@@ -280,6 +329,7 @@ export default function SupplierEquipmentNew() {
                 <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
                 Disponible
               </label>
+
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={form.withOperator} onChange={(e) => setForm({ ...form, withOperator: e.target.checked })} />
                 Avec opérateur
@@ -287,7 +337,15 @@ export default function SupplierEquipmentNew() {
             </div>
             <div className="flex justify-between">
               <button onClick={() => setStep(1)} className="rounded-lg border border-slate-300 px-5 py-2 text-sm font-semibold hover:bg-slate-50">Retour</button>
-              <button onClick={() => setStep(3)} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700">Suivant</button>
+              <button
+                onClick={() => {
+                  setTente(true)
+                  if (etape2Valide) setStep(3)
+                }}
+                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                Suivant
+              </button>
             </div>
           </div>
         )}
@@ -416,12 +474,16 @@ export default function SupplierEquipmentNew() {
               <div><span className="text-slate-500">Nom :</span> {form.name}</div>
               <div><span className="text-slate-500">Catégorie :</span> {categories.find((c) => c.id === form.categoryId)?.name}</div>
               <div><span className="text-slate-500">Marque / modèle :</span> {form.brand} {form.model}</div>
-              <div><span className="text-slate-500">Année :</span> {form.year}</div>
-              <div><span className="text-slate-500">Heures :</span> {form.hours}</div>
-              <div><span className="text-slate-500">Prix / heure :</span> {form.pricePerDay.toLocaleString('fr-FR')} FCFA</div>
+              <div><span className="text-slate-500">Année :</span> {form.year || '—'}</div>
+              <div><span className="text-slate-500">Heures :</span> {Number(form.hours).toLocaleString('fr-FR')}</div>
+              <div><span className="text-slate-500">Prix / heure :</span> {prix.toLocaleString('fr-FR')} FCFA</div>
+              <div><span className="text-slate-500">Prix minimum :</span> {plancherSaisi.toLocaleString('fr-FR')} FCFA</div>
+              <div><span className="text-slate-500">Localisation :</span> {form.location}</div>
+              <div><span className="text-slate-500">Offre :</span> À louer</div>
               <div><span className="text-slate-500">Photos :</span> {photos.length}</div>
               <div><span className="text-slate-500">Documents :</span> {documents.length}</div>
             </div>
+            {erreurEnvoi && <p className="text-sm font-medium text-red-600">{erreurEnvoi}</p>}
             <div className="flex justify-between">
               <button onClick={() => setStep(3)} className="rounded-lg border border-slate-300 px-5 py-2 text-sm font-semibold hover:bg-slate-50">Retour</button>
               <div className="flex gap-2">

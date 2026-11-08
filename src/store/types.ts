@@ -66,7 +66,8 @@ export interface Equipment {
   categoryId: string
   brand: string
   model: string
-  year: number
+  /** Vide quand le fournisseur ne l'a pas donnée : jamais affichée « 0 ». */
+  year: number | null
   hours: number
   location: string
   /**
@@ -81,6 +82,12 @@ export interface Equipment {
    */
   pricePerDay: number
   available: boolean
+  /**
+   * Proposé à la location : une offre que le fournisseur bascule, distincte
+   * de la disponibilité et du statut de vérification. Absent sur les fiches
+   * antérieures, qui étaient toutes à louer.
+   */
+  forRent?: boolean | null
   withOperator: boolean
   description: string
   photos: string[]
@@ -139,6 +146,8 @@ export interface Report {
   inspectionId: string
   equipmentId: string
   submittedAt: string
+  /** Dernière reprise par le technicien, avant la décision de l'administration. */
+  updatedAt?: string | null
   summary: string
   checklist: ChecklistItem[]
 }

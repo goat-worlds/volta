@@ -62,7 +62,30 @@ public final class EquipmentWorkflow {
         REPORT_SUBMITTED, PENDING_ADMIN_REVIEW, REFERENCED, PUBLISHED, UNPUBLISHED
     );
 
+    /**
+     * Statuts où le rapport d'inspection reste modifiable.
+     *
+     * Entre sa transmission et la décision de l'administration, le technicien
+     * peut le compléter : une mesure oubliée, une photo prise après coup. Dès
+     * que l'administration a tranché — classement, refus ou corrections — le
+     * rapport est la pièce sur laquelle la décision repose, et il se fige.
+     */
+    private static final Set<String> REPORT_EDITABLE = Set.of(REPORT_SUBMITTED, PENDING_ADMIN_REVIEW);
+
     private EquipmentWorkflow() {
+    }
+
+    public static boolean isReportEditable(String currentStatus) {
+        return REPORT_EDITABLE.contains(normalize(currentStatus));
+    }
+
+    /** Refuse la modification d'un rapport sur lequel une décision a été prise. */
+    public static void checkReportEditable(String currentStatus) {
+        if (!isReportEditable(currentStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La décision sur cet équipement est prise : son rapport d'inspection n'est plus modifiable "
+                    + "(statut actuel : " + normalize(currentStatus) + ")");
+        }
     }
 
     public static void checkTransition(String currentStatus, String targetStatus) {

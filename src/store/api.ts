@@ -149,6 +149,41 @@ export const apiPut = <T>(path: string, body: unknown) =>
 export const apiDelete = <T>(path: string) => request<T>(path, { method: 'DELETE' })
 
 /**
+ * Envoi d'un fichier en `multipart/form-data`, sous le nom de champ « file ».
+ *
+ * Sans `Content-Type` fixé à la main : le navigateur y ajoute la frontière que
+ * le serveur attend. Les erreurs suivent les mêmes règles que `request`.
+ */
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  const token = getToken()
+  const form = new FormData()
+  form.append('file', file)
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      headers: token ? { 'X-Session-Token': token } : {},
+      body: form,
+    })
+  } catch {
+    emit(API_EVENTS.unavailable)
+    throw new ApiUnavailableError()
+  }
+  if (!res.ok) {
+    const body = await readErrorBody(res)
+    if (looksUnavailable(res.status, body.json)) {
+      emit(API_EVENTS.unavailable)
+      throw new ApiUnavailableError()
+    }
+    emit(API_EVENTS.reachable)
+    if (res.status === 401 && token) emit(API_EVENTS.unauthorized)
+    throw new ApiError(res.status, body.message ?? describeStatus(res.status), 'POST', path)
+  }
+  emit(API_EVENTS.reachable)
+  return (await res.json()) as T
+}
+
+/**
  * Téléchargement d'un fichier protégé par la session — une pièce jointe de
  * demande, par exemple.
  *

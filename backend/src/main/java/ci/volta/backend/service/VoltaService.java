@@ -241,9 +241,12 @@ public class VoltaService {
      * <h2>Ce qui reste ouvert</h2>
      *
      * Son propre compte, toujours. L'administration, qui arbitre et doit voir
-     * les deux côtés. L'équipe technique, qui se rend sur site et doit pouvoir
-     * nommer le propriétaire de l'engin qu'elle inspecte — elle est interne, et
-     * son métier impose la rencontre.
+     * les deux côtés. L'équipe technique voit les clients, chez qui elle
+     * intervient — mais plus les fournisseurs : elle inspecte la machine, pas
+     * son propriétaire, et c'est l'administration qui organise la visite. Un
+     * technicien qui connaît le loueur peut lui proposer ses services en
+     * direct ; le nom ne sort donc pas du serveur, plutôt que d'être caché à
+     * l'écran et lisible dans la réponse.
      *
      * <h2>Pourquoi le masque est un libellé et non un vide</h2>
      *
@@ -268,7 +271,7 @@ public class VoltaService {
      * Vrai si l'appelant a le droit de savoir qui est ce compte.
      *
      * Écrit en liste d'exceptions plutôt qu'en liste d'autorisations : on
-     * nomme les trois cas où l'identité se montre, et tout le reste est
+     * nomme les cas où l'identité se montre, et tout le reste est
      * masqué. Dans l'autre sens, un rôle ajouté demain verrait tout sans que
      * personne n'ait rien décidé.
      */
@@ -280,7 +283,8 @@ public class VoltaService {
         if (moi != null && moi.equals(u.id)) {
             return true;
         }
-        return CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(currentUser.role());
+        return CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(currentUser.role())
+                && !CurrentUser.ROLE_SUPPLIER.equalsIgnoreCase(u.role);
     }
 
     @Transactional(readOnly = true)
@@ -688,6 +692,22 @@ public class VoltaService {
         return e;
     }
 
+    /**
+     * Le fournisseur met son engin à louer, ou l'en retire.
+     *
+     * Une offre commerciale et non une étape du circuit : elle se bascule à
+     * tout moment, sans repasser par la vérification.
+     */
+    public Equipment setForRent(String equipmentId, boolean forRent) {
+        Equipment e = requireEquipment(equipmentId);
+        currentUser.requireOwnership(e.supplierId, "cet engin");
+        e.forRent = forRent;
+        e = equipmentRepository.save(e);
+        audit.record(forRent ? "EQUIPMENT_FOR_RENT" : "EQUIPMENT_NOT_FOR_RENT", "EQUIPMENT", e.id, e.reference,
+                forRent ? "mis à louer" : "retiré de la location");
+        return e;
+    }
+
     private Equipment requireEquipment(String id) {
         return equipmentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -756,15 +776,7 @@ public class VoltaService {
         if (!currentUser.isAdmin() || equipment.supplierId == null || equipment.supplierId.isBlank()) {
             equipment.supplierId = currentUser.requireId();
         }
-        if (equipment.name == null || equipment.name.isBlank()
-                || equipment.categoryId == null || equipment.categoryId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le nom et la catégorie de l'équipement sont requis");
-        }
-        if (equipment.pricePerDay < 0 || equipment.hours < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le tarif et le compteur horaire ne peuvent pas être négatifs");
-        }
+        checkRequiredFields(equipment);
         equipment.id = newId("eq");
         equipment.reference = references.next(ReferenceService.EQUIPMENT);
         equipment.status = "DRAFT";
@@ -775,6 +787,37 @@ public class VoltaService {
         return equipment;
     }
 
+    /**
+     * Les champs sans lesquels une fiche n'entre pas.
+     *
+     * Le formulaire les exige déjà, mais une règle posée dans le navigateur ne
+     * protège de rien : un appel direct à l'API la contourne. Chaque message dit
+     * quel champ manque, pour que l'écran puisse le montrer tel quel.
+     */
+    static void checkRequiredFields(Equipment equipment) {
+        if (equipment.name == null || equipment.name.isBlank()
+                || equipment.categoryId == null || equipment.categoryId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le nom et la catégorie de l'équipement sont requis");
+        }
+        if (equipment.hours == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le compteur (heures) est obligatoire");
+        }
+        if (equipment.hours < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le compteur (heures) ne peut pas être négatif");
+        }
+        if (equipment.pricePerDay <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le prix affiché par heure est obligatoire et doit être supérieur à zéro");
+        }
+        if (equipment.location == null || equipment.location.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La localisation de l'engin est obligatoire");
+        }
+    }
+
     /** Soumet un équipement à validation. Réservé à son propriétaire. */
     public Equipment submitEquipment(String equipmentId) {
         Equipment eq = getEquipment(equipmentId);
@@ -783,6 +826,16 @@ public class VoltaService {
         // coûte rien, c'est la soumettre qui engage une inspection.
         contracts.requireParcCapacity();
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.SUBMITTED);
+        checkRequiredFields(eq);
+        /*
+         * Le prix minimum voyage par sa propre route (il n'est jamais
+         * sérialisé) : il ne peut donc être exigé qu'ici, au moment où la fiche
+         * part à VOLTA. Sans lui, VOLTA négocierait sans borne.
+         */
+        if (eq.priceFloor == null || eq.priceFloor <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le prix minimum par heure est obligatoire avant de soumettre l'engin à VOLTA");
+        }
         eq.status = "SUBMITTED";
         notify("ADMIN", eq.name + " soumis pour vérification");
         eq = equipmentRepository.save(eq);
@@ -865,10 +918,7 @@ public class VoltaService {
         Inspection inspection = getInspection(inspectionId);
         currentUser.requireOwnership(inspection.technicalTeamId, "cette inspection");
 
-        if ("DONE".equals(inspection.status)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cette inspection est close : son rapport a déjà été transmis");
-        }
+        requireStillEditable(inspection);
 
         inspection.checklist = checklist;
         return inspectionRepository.save(inspection);
@@ -889,10 +939,7 @@ public class VoltaService {
         Inspection inspection = getInspection(inspectionId);
         currentUser.requireOwnership(inspection.technicalTeamId, "cette inspection");
 
-        if ("DONE".equals(inspection.status)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cette inspection est close : son rapport a déjà été transmis");
-        }
+        requireStillEditable(inspection);
 
         // Une liste absente laisse la valeur en place : l'écran enregistre au
         // fil de la saisie et n'envoie que ce qui vient de changer.
@@ -902,6 +949,54 @@ public class VoltaService {
         if (teamMobility != null) inspection.teamMobility = teamMobility;
         if (availabilityLeadTime != null) inspection.availabilityLeadTime = availabilityLeadTime;
         return inspectionRepository.save(inspection);
+    }
+
+    /**
+     * Une inspection se modifie tant qu'elle est ouverte, puis — rapport
+     * transmis — tant que l'administration n'a pas décidé. Le verrou est ici,
+     * dans le service : un écran qui cacherait le bouton n'empêcherait pas un
+     * appel direct à l'API.
+     */
+    private void requireStillEditable(Inspection inspection) {
+        if ("DONE".equals(inspection.status)) {
+            EquipmentWorkflow.checkReportEditable(getEquipment(inspection.equipmentId).status);
+        }
+    }
+
+    /**
+     * Complète un rapport déjà transmis, tant que la décision n'est pas prise.
+     *
+     * Le rapport est repris en place plutôt que doublé : l'administration n'a
+     * qu'une pièce à lire, et la trace de chaque reprise reste au journal
+     * d'audit.
+     */
+    public Report updateReport(String inspectionId, String summary, List<ChecklistItem> checklist) {
+        Inspection inspection = getInspection(inspectionId);
+        currentUser.requireOwnership(inspection.technicalTeamId, "cette inspection");
+        if (!"DONE".equals(inspection.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce rapport n'a pas encore été transmis : enregistrez l'inspection en cours");
+        }
+        Equipment eq = getEquipment(inspection.equipmentId);
+        EquipmentWorkflow.checkReportEditable(eq.status);
+        if (checklist == null || checklist.isEmpty()
+                || checklist.stream().anyMatch(c -> c.result == null || c.result.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Chaque contrôle de la checklist doit avoir un résultat");
+        }
+        Report report = reportRepository.findByInspectionId(inspectionId).stream()
+                .max(java.util.Comparator.comparing(r -> r.submittedAt == null ? "" : r.submittedAt))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Rapport introuvable pour cette inspection"));
+        report.summary = summary;
+        report.checklist = checklist;
+        report.updatedAt = java.time.Instant.now().toString();
+        report = reportRepository.save(report);
+        inspection.checklist = checklist;
+        inspectionRepository.save(inspection);
+        notify("ADMIN", "Rapport d'inspection complété pour " + eq.name);
+        audit.record("REPORT_UPDATED", "INSPECTION", inspection.id, inspection.reference, eq.name);
+        return report;
     }
 
     /**

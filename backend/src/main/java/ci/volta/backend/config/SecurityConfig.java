@@ -124,6 +124,8 @@ public class SecurityConfig {
                 // lient ; le service écarte ensuite le particulier, qui porte
                 // lui aussi le rôle CLIENT mais n'est tenu à rien.
                 .requestMatchers(HttpMethod.POST, "/api/me/contract").hasAnyRole("CLIENT", "SUPPLIER")
+                .requestMatchers(HttpMethod.POST, "/api/me/contract/email").hasAnyRole("CLIENT", "SUPPLIER")
+                .requestMatchers(HttpMethod.GET, "/api/public/societe").permitAll()
 
                 // Le dossier d'entreprise : son propriétaire le dépose et le
                 // relit. Rien d'autre ne passe par là — l'administration lit
@@ -152,7 +154,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/equipment").hasAnyRole("SUPPLIER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/equipment/**").hasAnyRole("SUPPLIER", "ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/equipment/**").hasAnyRole("SUPPLIER", "ADMIN")
-                .requestMatchers("/api/equipment/*/submit").hasAnyRole("SUPPLIER", "ADMIN")
+                .requestMatchers("/api/equipment/*/submit", "/api/equipment/*/for-rent").hasAnyRole("SUPPLIER", "ADMIN")
                 .requestMatchers("/api/equipment/*/publish",
                                  "/api/equipment/*/unpublish",
                                  "/api/equipment/*/reject",

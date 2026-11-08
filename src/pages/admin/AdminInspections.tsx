@@ -91,7 +91,7 @@ export default function AdminInspections() {
                     <StatusBadge status={e.status} />
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    {e.brand} {e.model} · {e.year} · soumis par {supplierOf(e.supplierId)}
+                    {e.brand} {e.model}{e.year ? ` · ${e.year}` : ''} · soumis par {supplierOf(e.supplierId)}
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">

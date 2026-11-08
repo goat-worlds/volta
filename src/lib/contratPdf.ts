@@ -1,9 +1,9 @@
 import type { jsPDF as JsPdf } from 'jspdf'
 import { analyserContrat, morceauxEnLigne } from './contratBlocs'
 import { CONTRAT_PREAMBULE, CONTRAT_TEXTE, CONTRAT_TITRE, CONTRAT_VERSION } from './contrat'
-import { renseignerContrat, type CocontractantContrat } from './contratRenseigne'
+import { renseignerContrat, type CocontractantContrat, type SocieteVolta } from './contratRenseigne'
 
-export type { CocontractantContrat }
+export type { CocontractantContrat, SocieteVolta }
 
 /**
  * Le contrat en PDF, pour le fournisseur, le propriétaire ou l'entreprise
@@ -59,7 +59,12 @@ function propre(texte: string): string {
 }
 
 /** Construit le document ; séparé du téléchargement pour pouvoir le vérifier. */
-export function construireContratPdf(JsPDF: typeof JsPdf, cocontractant?: CocontractantContrat | null, logo?: string | null): JsPdf {
+export function construireContratPdf(
+  JsPDF: typeof JsPdf,
+  cocontractant?: CocontractantContrat | null,
+  logo?: string | null,
+  societe?: SocieteVolta | null,
+): JsPdf {
   const doc = new JsPDF({ unit: 'mm', format: 'a4', compress: true })
   doc.setProperties({ title: `VOLTA — ${CONTRAT_TITRE} v${CONTRAT_VERSION}`, author: 'VOLTA', subject: CONTRAT_TITRE })
   let y = MARGE
@@ -197,7 +202,7 @@ export function construireContratPdf(JsPDF: typeof JsPdf, cocontractant?: Cocont
     y += hauteur + 4
   }
 
-  for (const bloc of analyserContrat(renseignerContrat(CONTRAT_TEXTE, cocontractant))) {
+  for (const bloc of analyserContrat(renseignerContrat(CONTRAT_TEXTE, cocontractant, societe))) {
     doc.setTextColor(...ENCRE)
     if (bloc.type === 'titre') {
       const taille = bloc.niveau === 1 ? 15 : bloc.niveau === 2 ? 11.5 : 10.5
@@ -261,8 +266,23 @@ async function chargerLogo(): Promise<string | null> {
   }
 }
 
-/** Télécharge le PDF. La bibliothèque n'est chargée qu'au clic. */
-export async function telechargerContratPdf(cocontractant?: CocontractantContrat | null): Promise<void> {
+async function preparer(cocontractant?: CocontractantContrat | null, societe?: SocieteVolta | null) {
   const [{ jsPDF }, logo] = await Promise.all([import('jspdf'), chargerLogo()])
-  construireContratPdf(jsPDF, cocontractant, logo).save(CONTRAT_FICHIER_PDF)
+  return construireContratPdf(jsPDF, cocontractant, logo, societe)
+}
+
+/** Télécharge le PDF. La bibliothèque n'est chargée qu'au clic. */
+export async function telechargerContratPdf(
+  cocontractant?: CocontractantContrat | null,
+  societe?: SocieteVolta | null,
+): Promise<void> {
+  ;(await preparer(cocontractant, societe)).save(CONTRAT_FICHIER_PDF)
+}
+
+/** Le même PDF, en mémoire : c'est lui qui part par e-mail. */
+export async function contratPdfBlob(
+  cocontractant?: CocontractantContrat | null,
+  societe?: SocieteVolta | null,
+): Promise<Blob> {
+  return (await preparer(cocontractant, societe)).output('blob')
 }
