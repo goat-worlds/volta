@@ -13,6 +13,7 @@ import {
 } from '../../lib/contrat'
 import ContractText from '../../components/contrat/ContractText'
 import { telechargerContratPdf } from '../../lib/contratPdf'
+import { renseignerContrat, type CocontractantContrat } from '../../lib/contratRenseigne'
 import { apiPost } from '../../store/api'
 import type { User } from '../../store/types'
 
@@ -195,26 +196,26 @@ function Clauses({ user }: { user: User | null | undefined }) {
   const toast = useToast()
   const [prepare, setPrepare] = useState(false)
 
+  const cocontractant: CocontractantContrat | null = user
+    ? {
+        qualite: user.role === 'SUPPLIER' ? 'Fournisseur' : 'Entreprise cliente',
+        nom: user.name,
+        entreprise: user.company,
+        rccm: user.rccm,
+        dfe: user.dfe,
+        email: user.email,
+        telephone: user.phone,
+        ville: user.city,
+        emailGerant: user.managerEmail,
+        signeLe: user.contractAcceptedAt,
+        valideLe: user.contractValidatedAt,
+      }
+    : null
+
   const telecharger = async () => {
     setPrepare(true)
     try {
-      await telechargerContratPdf(
-        user
-          ? {
-              qualite: user.role === 'SUPPLIER' ? 'Fournisseur' : 'Entreprise cliente',
-              nom: user.name,
-              entreprise: user.company,
-              rccm: user.rccm,
-              dfe: user.dfe,
-              email: user.email,
-              telephone: user.phone,
-              ville: user.city,
-              emailGerant: user.managerEmail,
-              signeLe: user.contractAcceptedAt,
-              valideLe: user.contractValidatedAt,
-            }
-          : null,
-      )
+      await telechargerContratPdf(cocontractant)
     } catch (e) {
       toast.fromError(e)
     } finally {
@@ -246,7 +247,7 @@ function Clauses({ user }: { user: User | null | undefined }) {
       </p>
 
       <div className="mt-4 max-h-[60vh] overflow-y-auto rounded-lg border border-papier-200 p-4 sm:p-5">
-        <ContractText source={CONTRAT_TEXTE} />
+        <ContractText source={renseignerContrat(CONTRAT_TEXTE, cocontractant)} />
       </div>
     </Card>
   )

@@ -1,6 +1,9 @@
 import type { jsPDF as JsPdf } from 'jspdf'
 import { analyserContrat, morceauxEnLigne } from './contratBlocs'
 import { CONTRAT_PREAMBULE, CONTRAT_TEXTE, CONTRAT_TITRE, CONTRAT_VERSION } from './contrat'
+import { renseignerContrat, type CocontractantContrat } from './contratRenseigne'
+
+export type { CocontractantContrat }
 
 /**
  * Le contrat en PDF, pour le fournisseur, le propriétaire ou l'entreprise
@@ -18,25 +21,10 @@ import { CONTRAT_PREAMBULE, CONTRAT_TEXTE, CONTRAT_TITRE, CONTRAT_VERSION } from
  *
  * Le contrat renvoie à « la fiche contractuelle » du fournisseur : elle est
  * imprimée en première page, avec ce que le compte a déclaré — société,
- * RCCM, DFE, représentant, contacts. Quand le compte a signé, la dernière
- * page dit qui, quand et quelle version : le document téléchargé après
- * signature est la preuve de ce qui a été accepté, pas un texte vierge.
+ * RCCM, DFE, représentant, contacts. Le texte lui-même est renseigné par
+ * contratRenseigne.ts, comme à l'écran : VOLTA signataire d'office, le bloc
+ * des signatures et l'annexe d'acceptation aux couleurs du compte.
  */
-
-export interface CocontractantContrat {
-  /** « Fournisseur » ou « Entreprise cliente ». */
-  qualite: string
-  nom?: string | null
-  entreprise?: string | null
-  rccm?: string | null
-  dfe?: string | null
-  email?: string | null
-  telephone?: string | null
-  ville?: string | null
-  emailGerant?: string | null
-  signeLe?: string | null
-  valideLe?: string | null
-}
 
 /**
  * Le logo complet (V, nom et devise), dans une copie faite pour le PDF :
@@ -68,10 +56,6 @@ const ORANGE = [232, 119, 34] as const
  */
 function propre(texte: string): string {
   return texte.replace(/[   ]/g, ' ').replace(/‑/g, '-')
-}
-
-function date(iso?: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) : ''
 }
 
 /** Construit le document ; séparé du téléchargement pour pouvoir le vérifier. */
@@ -213,7 +197,7 @@ export function construireContratPdf(JsPDF: typeof JsPdf, cocontractant?: Cocont
     y += hauteur + 4
   }
 
-  for (const bloc of analyserContrat(CONTRAT_TEXTE)) {
+  for (const bloc of analyserContrat(renseignerContrat(CONTRAT_TEXTE, cocontractant))) {
     doc.setTextColor(...ENCRE)
     if (bloc.type === 'titre') {
       const taille = bloc.niveau === 1 ? 15 : bloc.niveau === 2 ? 11.5 : 10.5
@@ -245,32 +229,6 @@ export function construireContratPdf(JsPDF: typeof JsPdf, cocontractant?: Cocont
         y += 0.8
       })
     }
-  }
-
-  // La signature, quand il y en a une.
-  if (cocontractant?.signeLe) {
-    place(40)
-    y += 8
-    doc.setDrawColor(...ORANGE)
-    doc.setLineWidth(0.5)
-    doc.rect(MARGE, y, LARGEUR_TEXTE, 30)
-    doc.setTextColor(...ENCRE)
-    let sy = y + 7
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.text('Signature électronique', MARGE + 5, sy)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    sy += 7
-    const qui = [cocontractant.nom, cocontractant.entreprise].filter(Boolean).map((s) => propre(s!)).join(', pour ')
-    doc.text(`Signé le ${date(cocontractant.signeLe)}${qui ? ` par ${qui}` : ''}.`, MARGE + 5, sy, { maxWidth: LARGEUR_TEXTE - 10 })
-    sy += 6
-    doc.text(`Version du contrat acceptée : ${CONTRAT_VERSION}.`, MARGE + 5, sy)
-    if (cocontractant.valideLe) {
-      sy += 6
-      doc.text(`Dossier validé par VOLTA le ${date(cocontractant.valideLe)}.`, MARGE + 5, sy)
-    }
-    y += 30
   }
 
   // Pied de page : de quoi remettre les feuilles dans l'ordre une fois imprimées.
