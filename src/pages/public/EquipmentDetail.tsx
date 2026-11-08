@@ -359,7 +359,7 @@ export default function EquipmentDetail() {
               Conservez-la : elle seule ouvre le suivi de votre demande.
             </p>
             <Link
-              to={`/suivi?ref=${encodeURIComponent(recu.reference)}&code=${encodeURIComponent(recu.trackingToken)}`}
+              to={`/suivi?ref=${encodeURIComponent(recu.reference)}&token=${encodeURIComponent(recu.trackingToken)}`}
               className="rounded-lg bg-acier-900 py-2.5 font-semibold text-white transition hover:bg-acier-800"
             >
               Suivre ma demande

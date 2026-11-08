@@ -21,12 +21,35 @@ import { PRIORITY_LABELS, REQUEST_STATUS_LABELS } from '../../types/domain'
  * + code de suivi) et les demandes d'offre Volta Market (VOL-ACH, référence
  * seule). Le préfixe décide où chercher.
  */
-const isPurchaseRef = (ref: string) => ref.trim().toUpperCase().startsWith('VOL-ACH-')
+/*
+ * Une commande Market : « ACH-26-0012 » depuis le nouveau format, « VOL-ACH-… »
+ * pour celles d'avant. Seul l'ancien préfixe était reconnu : une commande
+ * récente partait chercher chez les demandes et n'y était jamais trouvée.
+ */
+const isPurchaseRef = (ref: string) => /^(VOL-ACH-|ACH-?\d)/.test(ref.trim().toUpperCase())
+
+/*
+ * Le code complet remis au dépôt : la référence puis le secret de suivi,
+ * séparés d'un tiret (« DEM-26-0012-K7M3QX9PRA »). C'est la seule chose que
+ * l'accusé affiche en grand et fait copier : le déposant le colle donc tel
+ * quel dans le champ de la référence, sans rien dans celui du code — et la
+ * recherche échouait. Le secret compte dix caractères, sans I, O, 0 ni 1.
+ */
+const CODE_COMPLET = /^(.+)-([A-HJ-NP-Z2-9]{10})$/
+
+/** Sépare référence et secret quand le code complet a été saisi d'un bloc. */
+function separer(ref: string, token: string): [string, string] {
+  const propre = ref.trim().toUpperCase().replace(/\s+/g, '')
+  const m = CODE_COMPLET.exec(propre)
+  if (m && !isPurchaseRef(propre) && (!token.trim() || token.trim().toUpperCase() === m[2])) return [m[1], m[2]]
+  return [propre, token.trim()]
+}
 
 export default function RequestTracking() {
   const [params, setParams] = useSearchParams()
   const initial = params.get('ref') ?? ''
-  const initialToken = params.get('token') ?? ''
+  // `code` : le nom que portait le secret dans le lien de l'accusé d'un devis.
+  const initialToken = params.get('token') ?? params.get('code') ?? ''
 
   const [query, setQuery] = useState(initial)
   const [tokenInput, setTokenInput] = useState(initialToken)
@@ -34,7 +57,8 @@ export default function RequestTracking() {
   const [purchase, setPurchase] = useState<PurchaseTracking | null>(null)
   const [searched, setSearched] = useState(false)
 
-  const lookup = async (ref: string, token: string) => {
+  const lookup = async (saisie: string, saisieCode: string) => {
+    const [ref, token] = separer(saisie, saisieCode)
     if (isPurchaseRef(ref)) {
       setRequest(null)
       try {
@@ -74,8 +98,8 @@ export default function RequestTracking() {
     <div className="mx-auto max-w-3xl px-4 py-12 md:py-16">
       <h1 className="volta-display text-4xl text-acier-900">Suivre ma demande</h1>
       <p className="mt-3 text-papier-700">
-        Saisissez la référence qui vous a été communiquée — « VOL-REQ-2026-000491 » pour une
-        demande (avec son code de suivi), « VOL-ACH-2026-000012 » pour une commande Volta Market.
+        Collez le code de suivi reçu à l’envoi de votre demande — « DEM-26-0042-K7M3QX9PRA » —
+        ou la référence d’une commande Volta Market — « ACH-26-0012 ».
       </p>
 
       <form onSubmit={search} className="mt-6 space-y-2">
@@ -85,7 +109,7 @@ export default function RequestTracking() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="VOL-REQ-2026-000491"
+              placeholder="DEM-26-0042-K7M3QX9PRA"
               aria-label="Référence de la demande"
               className="ml-2 w-full py-3 font-mono text-sm uppercase text-acier-900 focus:outline-none"
             />
@@ -101,7 +125,7 @@ export default function RequestTracking() {
           <input
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="Code de suivi (uniquement pour une demande VOL-REQ)"
+            placeholder="Code de suivi, s’il ne figure pas déjà ci-dessus"
             aria-label="Code de suivi"
             className="w-full rounded-lg border border-papier-200 bg-white px-4 py-2.5 font-mono text-sm uppercase text-acier-900 focus:border-btp-500 focus:outline-none"
           />
@@ -115,8 +139,8 @@ export default function RequestTracking() {
           </span>
           <p className="mt-3 font-semibold text-acier-900">Aucune demande à cette référence.</p>
           <p className="mt-1 max-w-sm text-sm text-papier-600">
-            Vérifiez la référence. Une demande de parcours (VOL-REQ) exige aussi son code de suivi,
-            remis une seule fois au dépôt.
+            Vérifiez la saisie. Une demande se suit avec son code de suivi complet, remis une
+            seule fois à l’envoi ; il figure aussi dans votre espace client si vous avez un compte.
           </p>
         </div>
       )}
