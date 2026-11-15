@@ -5,6 +5,7 @@ import { ToastProvider } from './components/feedback/Toaster'
 import { AdminLayout, ClientLayout, PublicLayout, SupplierLayout, TechnicalLayout } from './components/Layouts'
 import Home from './pages/public/Home'
 import ScrollManager from './components/ScrollManager'
+import RequireLogin from './components/RequireLogin'
 
 /**
  * Découpage du bundle par page.
@@ -92,7 +93,7 @@ export default function App() {
             <Routes>
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<Home />} />
-                <Route path="/catalogue" element={<Catalogue />} />
+                <Route path="/catalogue" element={<RequireLogin><Catalogue /></RequireLogin>} />
                 <Route path="/equipment/:id" element={<EquipmentDetail />} />
                 <Route path="/connexion" element={<Login />} />
                 <Route path="/inscription" element={<Register />} />
@@ -100,19 +101,19 @@ export default function App() {
                 {/* Les huit parcours de l'accueil. L'adresse est en français et
                     décrit l'intention : elle se dicte au téléphone et se retrouve
                     dans un historique de navigation. */}
-                <Route path="/demande/location" element={<JourneyPage intent="RENT_EQUIPMENT" />} />
-                <Route path="/demande/technicien" element={<JourneyPage intent="FIND_TECHNICIAN" />} />
-                <Route path="/demande/maintenance" element={<JourneyPage intent="MAINTAIN_EQUIPMENT" />} />
-                <Route path="/demande/formation" element={<JourneyPage intent="TRAIN_TEAM" />} />
-                <Route path="/demande/base-vie" element={<JourneyPage intent="BUILD_BASE_LIFE" />} />
-                <Route path="/demande/flotte" element={<JourneyPage intent="FLEET_NEED" />} />
-                <Route path="/demande/pieces" element={<JourneyPage intent="BUY_PARTS" />} />
+                <Route path="/demande/location" element={<RequireLogin><JourneyPage intent="RENT_EQUIPMENT" /></RequireLogin>} />
+                <Route path="/demande/technicien" element={<RequireLogin><JourneyPage intent="FIND_TECHNICIAN" /></RequireLogin>} />
+                <Route path="/demande/maintenance" element={<RequireLogin><JourneyPage intent="MAINTAIN_EQUIPMENT" /></RequireLogin>} />
+                <Route path="/demande/formation" element={<RequireLogin><JourneyPage intent="TRAIN_TEAM" /></RequireLogin>} />
+                <Route path="/demande/base-vie" element={<RequireLogin><JourneyPage intent="BUILD_BASE_LIFE" /></RequireLogin>} />
+                <Route path="/demande/flotte" element={<RequireLogin><JourneyPage intent="FLEET_NEED" /></RequireLogin>} />
+                <Route path="/demande/pieces" element={<RequireLogin><JourneyPage intent="BUY_PARTS" /></RequireLogin>} />
                 {/* Volta Market : la vitrine d'abord, le formulaire libre pour
                     qui n'a pas trouvé. « demande » précède « :id ». */}
                 <Route path="/market" element={<Market />} />
                 <Route path="/market/demande" element={<JourneyPage intent="BUY_EQUIPMENT" />} />
                 <Route path="/market/:id" element={<MarketListing />} />
-                <Route path="/proposer-un-engin" element={<JourneyPage intent="OFFER_EQUIPMENT" />} />
+                <Route path="/proposer-un-engin" element={<RequireLogin><JourneyPage intent="OFFER_EQUIPMENT" /></RequireLogin>} />
                 <Route path="/catalogue-entreprise" element={<JourneyPage intent="LIST_CATALOG" />} />
                 <Route path="/gold" element={<JourneyPage intent="BECOME_GOLD" />} />
                 <Route path="/accompagnement" element={<JourneyPage intent="GROW_SALES" />} />

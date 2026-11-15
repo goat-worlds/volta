@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import Logo from '../../components/Logo'
 import { useStore } from '../../store/StoreContext'
 import { HOME_BY_ROLE } from '../../components/RequireRole'
+import { estParcoursProtege } from '../../components/RequireLogin'
 import { Card } from '../../components/ui'
 import { roleTheme } from '../../lib/roleTheme'
 import type { Role } from '../../store/types'
@@ -115,7 +116,8 @@ export default function Login() {
       // espace : sinon la garde le renverrait aussitôt, et il ferait l'aller-
       // retour sans comprendre pourquoi.
       const home = HOME_BY_ROLE[user.role] ?? '/'
-      navigate(from && from.startsWith(home) ? from : home, { replace: true })
+      // Un parcours de l'accueil s'ouvre à tout compte : on y revient aussi.
+      navigate(from && (from.startsWith(home) || estParcoursProtege(from)) ? from : home, { replace: true })
     } catch {
       setError(failure)
     } finally {
@@ -193,7 +195,7 @@ export default function Login() {
 
         <p className="mt-6 text-center text-sm text-papier-600">
           Pas encore de compte ?{' '}
-          <Link to="/inscription" className="font-semibold text-amber-600 hover:underline">
+          <Link to="/inscription" state={from ? { from } : undefined} className="font-semibold text-amber-600 hover:underline">
             S'inscrire
           </Link>
         </p>
