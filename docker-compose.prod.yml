@@ -81,6 +81,10 @@ services:
       # sources d'un dépôt public. Sur une instance joignable, les laisser
       # reviendrait à publier un accès administrateur.
       VOLTA_SEED_DEMO: "false"
+      # Le catalogue de présentation (engins, annonces et avis inventés) ne
+      # s'amorce plus en production depuis 1.0.10. Explicite ici pour qu'aucune
+      # variable oubliée ne le rallume.
+      VOLTA_SEED_CATALOG: "false"
 
       # Le premier administrateur. Sans lui, une base vide n'a personne pour
       # référencer un engin : l'inscription par le site ne délivre que des
@@ -106,6 +110,20 @@ services:
 
       SESSION_DURATION_DAYS: "7"
       VOLTA_TELEPHONE: "05 00 99 13 13"
+
+      # E-mails (MailService). SMTP_HOST vide = aucun envoi : l'application le
+      # journalise au démarrage. Ces lignes ne font que TRANSMETTRE le .env :
+      # sans elles, remplir SMTP_* dans le .env n'avait aucun effet.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      VOLTA_MAIL_ALERTES: ${VOLTA_MAIL_ALERTES:-}
+      # La société qui signe les contrats (champs vides = non imprimés).
+      VOLTA_SOCIETE_RCCM: ${VOLTA_SOCIETE_RCCM:-}
+      VOLTA_SOCIETE_NCC: ${VOLTA_SOCIETE_NCC:-}
+      VOLTA_SOCIETE_DIRIGEANT: ${VOLTA_SOCIETE_DIRIGEANT:-}
+      VOLTA_SOCIETE_TELEPHONE: ${VOLTA_SOCIETE_TELEPHONE:-}
     volumes:
       - volta-uploads:/data/uploads
     networks:
