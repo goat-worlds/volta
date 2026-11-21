@@ -17,6 +17,7 @@ import { useStore } from '../../store/StoreContext'
 import { errorMessage, ApiError } from '../../store/api'
 import type { PublicListing, PurchaseRequest } from '../../store/types'
 import { getListing, requestOffer } from '../../services/market'
+import { trackViewItem } from '../../lib/analytics'
 import { LISTING_CONDITION } from '../../lib/statuses'
 import { TextAreaField, TextField } from '../../components/requests/fields'
 import { fmtPrice } from '../../components/ui'
@@ -69,7 +70,9 @@ export default function MarketListing() {
     setLoadError(null)
     getListing(id)
       .then((l) => {
-        if (!cancelled) setListing(l)
+        if (cancelled) return
+        setListing(l)
+        trackViewItem({ id: l.id, name: l.title, category: l.categoryId, kind: 'vente', price: l.askingPrice })
       })
       .catch((err) => {
         if (cancelled) return

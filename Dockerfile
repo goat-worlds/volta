@@ -26,6 +26,13 @@ COPY . .
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 
+# Google Analytics 4 : identifiant de flux « G-XXXXXXXXXX », lu à la
+# construction. Vide (défaut) = aucune mesure : ni script, ni cookie, ni
+# bannière. Renseigné, gtag.js n'est chargé qu'après accord du visiteur.
+#   docker build --build-arg VITE_GA4_ID=G-XXXXXXXXXX ...
+ARG VITE_GA4_ID=
+ENV VITE_GA4_ID=$VITE_GA4_ID
+
 RUN npm run build
 
 FROM nginx:1.27-alpine
@@ -33,6 +40,7 @@ FROM nginx:1.27-alpine
 # La configuration du site remplace celle d'exemple de l'image.
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx/volta.conf /etc/nginx/conf.d/volta.conf
+COPY nginx/security-headers.conf /etc/nginx/volta-security-headers.conf
 COPY --from=build /build/dist /usr/share/nginx/html
 
 EXPOSE 80

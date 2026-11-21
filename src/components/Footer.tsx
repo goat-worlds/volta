@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { analyticsEnabled, resetConsent } from '../lib/analytics'
 import { Mail, MapPin, Phone, Smartphone } from 'lucide-react'
 import { TELEPHONE } from '../lib/siteNav'
 import InstallAppButton from './site/InstallAppButton'
@@ -161,7 +162,17 @@ export default function Footer() {
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-acier-300 sm:flex-row sm:items-center">
           <p>Une mise en relation qualifiée, sans commission.</p>
-          <p>© 2026 VOLTA — Engins et équipements vérifiés en Côte d’Ivoire.</p>
+          <p>
+            © 2026 VOLTA — Engins et équipements vérifiés en Côte d’Ivoire.
+            {analyticsEnabled && (
+              <>
+                {' · '}
+                <button type="button" onClick={resetConsent} className="underline-offset-2 hover:text-white hover:underline">
+                  Mesure d'audience
+                </button>
+              </>
+            )}
+          </p>
         </div>
       </div>
     </footer>

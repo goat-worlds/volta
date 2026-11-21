@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { trackSearch } from '../../lib/analytics'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, ChevronDown, MapPin } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
@@ -30,6 +31,15 @@ export default function Catalogue() {
   /* Fermé d'emblée : on ouvre un catalogue pour voir des engins, pas des
      champs. Ignoré au-delà de `lg`, où la colonne ne gêne personne. */
   const [filtresOuverts, setFiltresOuverts] = useState(false)
+
+  /* Une recherche est comptée quand la saisie se pose (une seconde sans
+     frappe), pas à chaque lettre. Le terme est filtré : ce qui ressemble à un
+     email ou à un numéro n'est jamais envoyé. */
+  useEffect(() => {
+    if (!query.trim()) return
+    const t = setTimeout(() => trackSearch(query), 1000)
+    return () => clearTimeout(t)
+  }, [query])
 
   /* Le nombre de filtres posés, montré sur le bouton replié : sans lui, on ne
      sait pas pourquoi la liste est courte. */

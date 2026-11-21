@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { trackViewItem } from '../../lib/analytics'
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   Calendar, CalendarCheck, CheckCircle2, Gauge, HardHat, MapPin, MessageCircle,
@@ -36,6 +37,21 @@ export default function EquipmentDetail() {
   })
   /** Ce que le déposant garde : sans la référence, il perd son dossier. */
   const [recu, setRecu] = useState<RequestReceipt | null>(null)
+
+  // Une fiche vue = view_item. Avant le retour anticipé : un hook ne se pose
+  // pas après une sortie conditionnelle.
+  const publie = eq && eq.status === 'PUBLISHED' ? eq : null
+  useEffect(() => {
+    if (!publie) return
+    trackViewItem({
+      id: publie.id,
+      name: publie.name,
+      category: categories.find((c) => c.id === publie.categoryId)?.name,
+      kind: 'location',
+      price: publie.pricePerDay,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publie?.id])
 
   if (!eq || eq.status !== 'PUBLISHED') {
     return (

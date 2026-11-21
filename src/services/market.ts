@@ -7,6 +7,7 @@
  * sans compte ; le reste passe par le jeton de session.
  */
 import { apiGet, apiPost, apiPut } from '../store/api'
+import { trackLead } from '../lib/analytics'
 import type {
   ListingInput,
   PublicListing,
@@ -22,8 +23,11 @@ export const listPublishedListings = () => apiGet<PublicListing[]>('/market/list
 
 export const getListing = (id: string) => apiGet<PublicListing>(`/market/listings/${id}`)
 
-export const requestOffer = (listingId: string, input: PurchaseInput) =>
-  apiPost<PurchaseRequest>(`/market/listings/${listingId}/requests`, input)
+export const requestOffer = async (listingId: string, input: PurchaseInput) => {
+  const r = await apiPost<PurchaseRequest>(`/market/listings/${listingId}/requests`, input)
+  trackLead('market_offer')
+  return r
+}
 
 export const trackPurchase = (reference: string) =>
   apiGet<PurchaseTracking>(`/market/requests/track/${encodeURIComponent(reference.trim())}`)

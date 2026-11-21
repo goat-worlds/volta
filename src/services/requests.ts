@@ -14,6 +14,7 @@
  */
 import { REQUEST_FLOW, type Contact, type IntentId, type Priority, type RequestKind, type RequestStatus } from '../types/domain'
 import { apiDownload, apiGet, apiPost } from '../store/api'
+import { trackLead } from '../lib/analytics'
 
 export interface RequestAttachmentInput {
   field: string
@@ -44,8 +45,8 @@ export interface RequestReceipt {
   createdAt: string
 }
 
-export function createRequest(input: NewRequest): Promise<RequestReceipt> {
-  return apiPost<RequestReceipt>('/public/requests', {
+export async function createRequest(input: NewRequest): Promise<RequestReceipt> {
+  const receipt = await apiPost<RequestReceipt>('/public/requests', {
     kind: input.kind,
     intent: input.intent,
     subject: input.subject,
@@ -55,6 +56,9 @@ export function createRequest(input: NewRequest): Promise<RequestReceipt> {
     payload: input.payload,
     attachments: input.attachments ?? [],
   })
+  // Le parcours seulement : la référence et le secret de suivi restent chez le déposant.
+  trackLead(input.intent)
+  return receipt
 }
 
 /** Ce que le suivi public montre : l'avancement, jamais les coordonnées ni les réponses saisies. */

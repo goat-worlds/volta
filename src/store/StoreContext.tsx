@@ -28,6 +28,7 @@ import type {
 import { API_EVENTS, apiGet, apiPost, apiPut, getToken, setToken, clearToken } from './api'
 import { useToast } from '../components/feedback/Toaster'
 import { RENTAL_STATUS, STATUS_LABELS } from '../lib/statuses'
+import { loginMethod, trackLead, trackLogin, trackSignUp } from '../lib/analytics'
 
 interface Store {
   users: User[]
@@ -615,6 +616,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async login(email, password) {
         const res = await apiPost<{ token: string; user: User }>('/auth/login', { email, password })
+        trackLogin(loginMethod(email))
         setToken(res.token)
         setSessionExpired(false)
         retenirUtilisateur(res.user)
@@ -640,6 +642,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async register(input) {
         const res = await apiPost<{ token: string; user: User }>('/auth/register', input)
+        // La catégorie du compte et la méthode, rien d'autre : ni nom, ni numéro.
+        trackSignUp(res.user?.role, input.email ? 'email' : 'telephone')
         setToken(res.token)
         setSessionExpired(false)
         retenirUtilisateur(res.user)
@@ -723,6 +727,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async createRentalRequest(data) {
         const request = await apiPost<RentalRequest>('/rental-requests', data)
+        trackLead('rental_request')
         await reload()
         return request
       },
@@ -762,6 +767,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async createQuoteRequest(data) {
         const req = await apiPost<QuoteRequest>('/quote-requests', data)
+        trackLead('quote_request')
         await reload()
         return req
       },

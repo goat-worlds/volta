@@ -5,6 +5,8 @@ import { ToastProvider } from './components/feedback/Toaster'
 import { AdminLayout, ClientLayout, PublicLayout, SupplierLayout, TechnicalLayout } from './components/Layouts'
 import Home from './pages/public/Home'
 import ScrollManager from './components/ScrollManager'
+import AnalyticsRouteTracker from './components/AnalyticsRouteTracker'
+import ConsentBanner from './components/ConsentBanner'
 import RequireLogin from './components/RequireLogin'
 
 /**
@@ -89,6 +91,8 @@ export default function App() {
       <StoreProvider>
         <BrowserRouter>
           <ScrollManager />
+          <AnalyticsRouteTracker />
+          <ConsentBanner />
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route element={<PublicLayout />}>
