@@ -14,6 +14,7 @@ import { journeyFor } from '../../lib/journeys'
 import {
   PRIORITY_LABELS,
   REQUEST_FLOW,
+  flowIndex,
   requestStatusLabel,
   type RequestKind,
   type RequestStatus,
@@ -871,7 +872,7 @@ function RequestDetailModal({
               Faire avancer la candidature
             </div>
 
-            {REQUEST_FLOW.indexOf(request.status) < REQUEST_FLOW.indexOf('SEARCHING') && (
+            {flowIndex(request.status) >= 0 && flowIndex(request.status) < flowIndex('SEARCHING') && (
               <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-emerald-900">

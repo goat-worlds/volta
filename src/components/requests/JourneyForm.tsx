@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Copy, PenLine, Phone, Send, UserX } from 'lucide-react'
 import type { Journey, FieldDef } from '../../lib/journeys'
+import { RequestVerification } from './RequestVerification'
 import { createRequest, type RequestAttachmentInput, type RequestReceipt } from '../../services/requests'
 import { attachmentPayload, parseAttachment } from '../../services/attachments'
 import { contactDefaults, firstName, forgetVisitor, readVisitor, rememberVisitor } from '../../services/profile'
@@ -234,6 +235,14 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  if (submitted && submitted.status === 'PENDING_VERIFICATION') {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12 md:py-16">
+        <RequestVerification receipt={submitted} onVerified={() => setSubmitted({ ...submitted, status: 'RECEIVED' })} />
+      </div>
+    )
   }
 
   if (submitted) {

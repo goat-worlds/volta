@@ -12,7 +12,7 @@
  * référence et le secret de suivi reçus à l'instant du dépôt (`trackingCode`),
  * jamais autrement — les revoir suppose de les avoir notés.
  */
-import { REQUEST_FLOW, type Contact, type IntentId, type Priority, type RequestKind, type RequestStatus } from '../types/domain'
+import { flowIndex, type Contact, type IntentId, type Priority, type RequestKind, type RequestStatus } from '../types/domain'
 import { apiDownload, apiGet, apiPost } from '../store/api'
 import { trackLead } from '../lib/analytics'
 
@@ -59,6 +59,34 @@ export async function createRequest(input: NewRequest): Promise<RequestReceipt> 
   // Le parcours seulement : la référence et le secret de suivi restent chez le déposant.
   trackLead(input.intent)
   return receipt
+}
+
+/** État du code de vérification d'une demande déposée. */
+export interface RequestCodeStatus {
+  reference: string
+  state: 'NONE' | 'PENDING' | 'EXPIRED' | 'VERIFIED' | 'NOT_REQUIRED'
+  channel?: 'SMS' | 'EMAIL' | null
+  sentTo?: string | null
+  expiresAt?: string | null
+  resendInSeconds: number
+  attemptsLeft: number
+  requestStatus: RequestStatus
+}
+
+const codeUrl = (reference: string) => `/public/requests/${encodeURIComponent(reference)}/otp`
+
+/** Envoie (ou renvoie) le code : SMS vers un mobile ivoirien, sinon e-mail. */
+export function sendRequestCode(reference: string, token: string): Promise<RequestCodeStatus> {
+  return apiPost<RequestCodeStatus>(`${codeUrl(reference)}/send`, { token })
+}
+
+/** Le serveur seul décide : le code saisi est comparé à son empreinte, côté serveur. */
+export function verifyRequestCode(reference: string, token: string, code: string): Promise<RequestCodeStatus> {
+  return apiPost<RequestCodeStatus>(`${codeUrl(reference)}/verify`, { token, code })
+}
+
+export function requestCodeStatus(reference: string, token: string): Promise<RequestCodeStatus> {
+  return apiGet<RequestCodeStatus>(`${codeUrl(reference)}?token=${encodeURIComponent(token)}`)
 }
 
 /** Ce que le suivi public montre : l'avancement, jamais les coordonnées ni les réponses saisies. */
@@ -207,8 +235,9 @@ export const getRequestDetail = (id: string) => apiGet<RequestDetail>(`/admin/re
  */
 export function canTransition(from: RequestStatus, to: RequestStatus): boolean {
   if (to === 'CLOSED') return true
-  const current = REQUEST_FLOW.indexOf(from)
-  const next = REQUEST_FLOW.indexOf(to)
+  const current = flowIndex(from)
+  const next = flowIndex(to)
+  if (current < 0 || next < 0) return false
   // En avant, aussi loin qu'on veut ; en arrière, d'un cran seulement. Un
   // dossier peut sauter des étapes — VOLTA prend parfois en charge et répond
   // dans la minute — mais revenir de « terminée » à « reçue » serait réécrire

@@ -119,6 +119,15 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       VOLTA_MAIL_ALERTES: ${VOLTA_MAIL_ALERTES:-}
+      # Brevo (API) et vérification des demandes par code. Sans clé = mode test ;
+      # VOLTA_OTP_ENABLED=false par défaut : le dépôt reste celui d'avant.
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-VOLTA}
+      BREVO_SMS_SENDER: ${BREVO_SMS_SENDER:-}
+      VOLTA_MAIL_FROM: ${VOLTA_MAIL_FROM:-}
+      VOLTA_OTP_ENABLED: ${VOLTA_OTP_ENABLED:-false}
+      VOLTA_OTP_SECRET: ${VOLTA_OTP_SECRET:-}
       # La société qui signe les contrats (champs vides = non imprimés).
       VOLTA_SOCIETE_RCCM: ${VOLTA_SOCIETE_RCCM:-}
       VOLTA_SOCIETE_NCC: ${VOLTA_SOCIETE_NCC:-}

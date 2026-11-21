@@ -77,9 +77,15 @@ export const REQUEST_FLOW = [
   'CLOSED',
 ] as const
 
-export type RequestStatus = (typeof REQUEST_FLOW)[number]
+/**
+ * Hors du parcours : une demande déposée attend le code de vérification
+ * (PENDING_VERIFICATION), ou ne l'a jamais reçu et a été fermée (EXPIRED).
+ */
+export type RequestStatus = (typeof REQUEST_FLOW)[number] | 'PENDING_VERIFICATION' | 'EXPIRED'
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
+  PENDING_VERIFICATION: 'En attente du code',
+  EXPIRED: 'Expirée (code non saisi)',
   RECEIVED: 'Reçue',
   QUALIFYING: 'En qualification',
   SEARCHING: 'Recherche',
@@ -160,6 +166,8 @@ export function etapeDe(status: RequestStatus): RequestStatus {
  * demande reçue est une demande qu'on traite.
  */
 export const SHORT_STATUS_LABELS: Record<RequestStatus, string> = {
+  PENDING_VERIFICATION: 'Code à saisir',
+  EXPIRED: 'Expirée',
   RECEIVED: 'En traitement',
   QUALIFYING: 'En traitement',
   SEARCHING: 'En traitement',
@@ -172,12 +180,19 @@ export const SHORT_STATUS_LABELS: Record<RequestStatus, string> = {
   CLOSED: 'Clôturée',
 }
 
+/** Rang dans le parcours ; -1 pour une demande hors parcours (code en attente, expirée). */
+export function flowIndex(status: RequestStatus): number {
+  return (REQUEST_FLOW as readonly string[]).indexOf(status)
+}
+
 /** Les étapes à montrer pour cette demande. */
 export function flowFor(intent?: string | null): readonly RequestStatus[] {
   return intent === 'JOIN_TECHNICAL_TEAM' ? REQUEST_FLOW : REQUEST_FLOW_COURT
 }
 
 export const APPLICATION_STATUS_LABELS: Record<RequestStatus, string> = {
+  PENDING_VERIFICATION: 'Code à saisir',
+  EXPIRED: 'Expirée (code non saisi)',
   RECEIVED: 'Candidature reçue',
   QUALIFYING: 'En examen',
   SEARCHING: 'Profil étudié',

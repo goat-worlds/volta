@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { createRequest, type RequestReceipt } from '../../services/requests'
+import { RequestVerification } from '../../components/requests/RequestVerification'
 import { Card, EmptyState, LevelBadge, Modal, fmtPrice } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import TechnicalSpecs from '../../components/equipment/TechnicalSpecs'
@@ -136,10 +137,12 @@ export default function EquipmentDetail() {
         },
       })
       setRecu(receipt)
-      toast.success(
-        'Demande de devis envoyée',
-        `Votre référence : ${receipt.reference}. VOLTA qualifie votre demande et revient vers vous.`,
-      )
+      if (receipt.status !== 'PENDING_VERIFICATION') {
+        toast.success(
+          'Demande de devis envoyée',
+          `Votre référence : ${receipt.reference}. VOLTA qualifie votre demande et revient vers vous.`,
+        )
+      }
     } catch (err) {
       toast.fromError(err, 'Demande non envoyée')
     } finally {
@@ -355,7 +358,9 @@ export default function EquipmentDetail() {
         }}
         title={recu ? 'Demande transmise' : `Demande de devis — ${eq.name}`}
       >
-        {recu ? (
+        {recu && recu.status === 'PENDING_VERIFICATION' ? (
+          <RequestVerification receipt={recu} onVerified={() => setRecu({ ...recu, status: 'RECEIVED' })} />
+        ) : recu ? (
           /* L'accusé, et pas un simple « c'est envoyé ».
              Le suivi se fait par référence et jeton : les afficher ailleurs
              qu'ici serait les perdre, car le serveur ne les redonne jamais. */

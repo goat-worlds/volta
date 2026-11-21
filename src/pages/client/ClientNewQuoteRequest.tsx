@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Send, AlertCircle, Loader2 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
-import { createRequest } from '../../services/requests'
+import { createRequest, type RequestReceipt } from '../../services/requests'
+import { RequestVerification } from '../../components/requests/RequestVerification'
 import { Card, PageTitle } from '../../components/ui'
 
 /**
@@ -30,6 +31,8 @@ export default function ClientNewQuoteRequest() {
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Demande déposée qui attend le code de vérification. */
+  const [pending, setPending] = useState<RequestReceipt | null>(null)
 
   const publishedEquipment = equipment.filter((e) => e.status === 'PUBLISHED')
 
@@ -61,7 +64,7 @@ export default function ClientNewQuoteRequest() {
        * Le contact n'est pas demandé ici : le compte le porte déjà.
        */
       const engin = equipment.find((e) => e.id === equipmentId)
-      await createRequest({
+      const receipt = await createRequest({
         kind: 'RENTAL',
         intent: 'RENT_EQUIPMENT',
         subject: `Devis location — ${engin?.name ?? 'engin'}`,
@@ -83,6 +86,11 @@ export default function ClientNewQuoteRequest() {
           description: message.trim(),
         },
       })
+      if (receipt.status === 'PENDING_VERIFICATION') {
+        setPending(receipt)
+        setSubmitting(false)
+        return
+      }
       navigate('/client/demandes')
     } catch (err) {
       setError(err instanceof Error ? err.message : "La demande n'a pas pu être envoyée")
@@ -92,6 +100,14 @@ export default function ClientNewQuoteRequest() {
 
   const inputClass =
     'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 transition focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500'
+
+  if (pending) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-8">
+        <RequestVerification receipt={pending} onVerified={() => navigate('/client/demandes')} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
