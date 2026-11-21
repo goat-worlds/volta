@@ -141,6 +141,22 @@ public class VoltaService {
         notificationRepository.save(new Notification(newId("n"), role, message, today(), false));
     }
 
+    /**
+     * Une notification adressée à UNE personne.
+     *
+     * Diffusées au rôle, les notifications de fournisseur et de client se
+     * lisaient chez tous les comptes du même rôle : chaque loueur voyait les
+     * réservations, devis et refus des autres, et chaque client les
+     * confirmations d'autrui. Sans destinataire connu (dépôt anonyme), rien
+     * n'est écrit plutôt que d'informer tout le monde.
+     */
+    private void notifyUser(String userId, String role, String message) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        notificationRepository.save(Notification.forUser(newId("n"), userId, role, message, today()));
+    }
+
     private void emit(String event, Equipment eq) {
         webhookService.dispatch(event, Map.of(
                 "equipmentId", eq.id,
@@ -551,11 +567,11 @@ public class VoltaService {
         if (CurrentUser.ROLE_ADMIN.equals(role)) {
             return notificationRepository.findAll();
         }
-        // Les notifications sont adressées à un rôle, pas encore à une
-        // personne : chacun reçoit celles de son métier.
-        return notificationRepository.findAll().stream()
-                .filter(n -> role.equalsIgnoreCase(n.role))
-                .toList();
+        // Ce qui est adressé nommément à la personne, plus ce qui est diffusé
+        // à son métier. Une notification destinée à un autre compte du même
+        // rôle n'est jamais servie : avant, tout fournisseur lisait les
+        // réservations et les devis de ses confrères.
+        return notificationRepository.findVisibleFor(currentUser.requireId(), role);
     }
 
     @Transactional(readOnly = true)
@@ -763,7 +779,7 @@ public class VoltaService {
         String raison = motif == null ? "" : motif.trim();
         String detail = eq.unavailabilityStrikes + "/" + MANQUEMENTS_AVANT_RETRAIT
                 + (raison.isEmpty() ? "" : " — " + raison);
-        notify(CurrentUser.ROLE_SUPPLIER, retire
+        notifyUser(eq.supplierId, CurrentUser.ROLE_SUPPLIER, retire
                 ? eq.name + " est retiré du catalogue après " + MANQUEMENTS_AVANT_RETRAIT
                         + " manquements de disponibilité."
                 : eq.name + " : disponibilité non tenue (" + detail + ").");
@@ -879,8 +895,8 @@ public class VoltaService {
         inspection = inspectionRepository.save(inspection);
         eq.status = "PENDING_INSPECTION";
         equipmentRepository.save(eq);
-        notify("TECHNICAL", "Nouvelle mission assignée : " + eq.name);
-        notify("SUPPLIER", eq.name + " est en attente d'inspection");
+        notifyUser(technicalTeamId, "TECHNICAL", "Nouvelle mission assignée : " + eq.name);
+        notifyUser(eq.supplierId, "SUPPLIER", eq.name + " est en attente d'inspection");
         audit.record("INSPECTION_ASSIGNED", "INSPECTION", inspection.id, inspection.reference,
                 eq.name + " confié à " + inspector.name);
         emit("INSPECTION_ASSIGNED", eq);
@@ -1063,7 +1079,7 @@ public class VoltaService {
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.REJECTED);
         eq.status = "REJECTED";
         eq.level = null;
-        notify("SUPPLIER", eq.name + " a été refusé après vérification");
+        notifyUser(eq.supplierId, "SUPPLIER", eq.name + " a été refusé après vérification");
         eq = equipmentRepository.save(eq);
         audit.record("EQUIPMENT_REJECTED", "EQUIPMENT", eq.id, eq.reference, eq.name);
         emit("EQUIPMENT_REJECTED", eq);
@@ -1076,7 +1092,7 @@ public class VoltaService {
         Equipment eq = getEquipment(equipmentId);
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.CORRECTIONS_REQUESTED);
         eq.status = "CORRECTIONS_REQUESTED";
-        notify("SUPPLIER", "Des corrections sont demandées pour " + eq.name);
+        notifyUser(eq.supplierId, "SUPPLIER", "Des corrections sont demandées pour " + eq.name);
         eq = equipmentRepository.save(eq);
         audit.record("CORRECTIONS_REQUESTED", "EQUIPMENT", eq.id, eq.reference, eq.name);
         emit("CORRECTIONS_REQUESTED", eq);
@@ -1102,7 +1118,7 @@ public class VoltaService {
         String normalized = level.trim().toUpperCase();
         eq.status = "REFERENCED";
         eq.level = normalized;
-        notify("SUPPLIER", eq.name + " a été référencé " + normalized);
+        notifyUser(eq.supplierId, "SUPPLIER", eq.name + " a été référencé " + normalized);
         eq = equipmentRepository.save(eq);
         audit.record("EQUIPMENT_QUALIFIED", "EQUIPMENT", eq.id, eq.reference,
                 eq.name + " — niveau " + normalized);
@@ -1166,7 +1182,7 @@ public class VoltaService {
         Equipment eq = getEquipment(equipmentId);
         EquipmentWorkflow.checkCanBePublished(eq.status, eq.level);
         eq.status = "PUBLISHED";
-        notify("SUPPLIER", eq.name + " est publié sur le catalogue");
+        notifyUser(eq.supplierId, "SUPPLIER", eq.name + " est publié sur le catalogue");
         eq = equipmentRepository.save(eq);
         audit.record("EQUIPMENT_PUBLISHED", "EQUIPMENT", eq.id, eq.reference, eq.name + " — " + eq.level);
         emit("EQUIPMENT_PUBLISHED", eq);
@@ -1179,7 +1195,7 @@ public class VoltaService {
         Equipment eq = getEquipment(equipmentId);
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.UNPUBLISHED);
         eq.status = "UNPUBLISHED";
-        notify("SUPPLIER", eq.name + " a été dépublié du catalogue");
+        notifyUser(eq.supplierId, "SUPPLIER", eq.name + " a été dépublié du catalogue");
         eq = equipmentRepository.save(eq);
         audit.record("EQUIPMENT_UNPUBLISHED", "EQUIPMENT", eq.id, eq.reference, eq.name);
         emit("EQUIPMENT_UNPUBLISHED", eq);
@@ -1227,7 +1243,7 @@ public class VoltaService {
         // réservation passe d'abord par VOLTA, qui la qualifie avant la mise en
         // relation ; le fournisseur en est averti dès maintenant.
         notify("ADMIN", "Nouvelle réservation à qualifier " + request.reference + " — " + eq.name);
-        notify("SUPPLIER", "Nouvelle demande de location " + request.reference + " — " + eq.name);
+        notifyUser(request.supplierId, "SUPPLIER", "Nouvelle demande de location " + request.reference + " — " + eq.name);
         audit.record("RENTAL_REQUESTED", "RENTAL_REQUEST", request.id, request.reference, eq.name);
         webhookService.dispatch("RENTAL_REQUEST_CREATED", Map.of(
                 "requestId", request.id,
@@ -1360,7 +1376,7 @@ public class VoltaService {
         qreq = quoteRequestRepository.save(qreq);
 
         Equipment eq = getEquipment(qreq.equipmentId);
-        notify("CLIENT", "VOLTA prend en charge votre demande de devis pour " + eq.name);
+        notifyUser(qreq.clientId, "CLIENT", "VOLTA prend en charge votre demande de devis pour " + eq.name);
         webhookService.dispatch("QUOTE_REQUEST_HANDLED", Map.of(
                 "requestId", qreq.id,
                 "equipmentId", eq.id,
@@ -1388,7 +1404,7 @@ public class VoltaService {
         qreq = quoteRequestRepository.save(qreq);
 
         Equipment eq = getEquipment(qreq.equipmentId);
-        notify("CLIENT", "Votre demande de devis pour " + eq.name + " a été clôturée par VOLTA");
+        notifyUser(qreq.clientId, "CLIENT", "Votre demande de devis pour " + eq.name + " a été clôturée par VOLTA");
         return qreq;
     }
 
@@ -1408,8 +1424,8 @@ public class VoltaService {
         qreq = quoteRequestRepository.save(qreq);
 
         Equipment eq = getEquipment(qreq.equipmentId);
-        notify("SUPPLIER", "Nouvelle demande de devis pour " + eq.name + ", transmise par VOLTA");
-        notify("CLIENT", "Votre demande de devis pour " + eq.name + " a été validée par VOLTA et transmise au fournisseur");
+        notifyUser(qreq.supplierId, "SUPPLIER", "Nouvelle demande de devis pour " + eq.name + ", transmise par VOLTA");
+        notifyUser(qreq.clientId, "CLIENT", "Votre demande de devis pour " + eq.name + " a été validée par VOLTA et transmise au fournisseur");
         webhookService.dispatch("QUOTE_REQUEST_APPROVED", Map.of(
                 "requestId", qreq.id,
                 "equipmentId", eq.id,
@@ -1432,7 +1448,7 @@ public class VoltaService {
 
         Equipment eq = getEquipment(qreq.equipmentId);
         String motif = reason == null || reason.isBlank() ? "" : " Motif : " + reason.trim();
-        notify("CLIENT", "Votre demande de devis pour " + eq.name + " n'a pas pu être retenue par VOLTA." + motif);
+        notifyUser(qreq.clientId, "CLIENT", "Votre demande de devis pour " + eq.name + " n'a pas pu être retenue par VOLTA." + motif);
         return qreq;
     }
 
@@ -1516,7 +1532,7 @@ public class VoltaService {
         quote = quoteRepository.save(quote);
 
         Equipment eq = getEquipment(qreq.equipmentId);
-        notify("CLIENT", "Nouveau devis pour " + eq.name);
+        notifyUser(qreq.clientId, "CLIENT", "Nouveau devis pour " + eq.name);
         webhookService.dispatch("QUOTE_CREATED", Map.of(
                 "quoteId", quote.id,
                 "quoteRequestId", quoteRequestId,
@@ -1632,7 +1648,7 @@ public class VoltaService {
         rental.updatedAt = today();
         rentalRequestRepository.save(rental);
 
-        notify("SUPPLIER", "Devis accepté pour " + eq.name + " — réservation " + rental.reference + " à exécuter");
+        notifyUser(quote.supplierId, "SUPPLIER", "Devis accepté pour " + eq.name + " — réservation " + rental.reference + " à exécuter");
         notify("ADMIN", "Réservation confirmée " + rental.reference + " — " + eq.name);
         audit.record("QUOTE_ACCEPTED", "QUOTE", quote.id, rental.reference,
                 eq.name + " — réservation " + rental.reference + " créée");
@@ -1668,7 +1684,7 @@ public class VoltaService {
 
         Equipment eq = getEquipment(qreq.equipmentId);
 
-        notify("SUPPLIER", "Devis refusé pour " + eq.name);
+        notifyUser(quote.supplierId, "SUPPLIER", "Devis refusé pour " + eq.name);
         audit.record("QUOTE_REJECTED", "QUOTE", quote.id, "", eq.name);
         webhookService.dispatch("QUOTE_REJECTED", Map.of(
                 "quoteId", quoteId,

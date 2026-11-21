@@ -31,6 +31,7 @@ public class AuthService {
     private final SessionRepository sessionRepository;
     private final CompanyDocumentRepository companyDocuments;
     private final PasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final ci.volta.backend.security.LoginThrottle throttle = new ci.volta.backend.security.LoginThrottle();
     private final long sessionDurationDays;
 
     public AuthService(
@@ -180,6 +181,10 @@ public class AuthService {
         }
 
         if (in.email() != null && !in.email().isBlank()
+                && !in.email().trim().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'adresse email ne semble pas valide");
+        }
+        if (in.email() != null && !in.email().isBlank()
                 && userRepository.findByEmailIgnoreCase(in.email()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Un compte existe déjà avec cet email");
         }
@@ -263,16 +268,26 @@ public class AuthService {
      */
     public AuthResult login(String identifiant, String password) {
         String saisie = identifiant == null ? "" : identifiant.trim();
+        // Un numéro saisi « 07 00 00 00 00 » ou « +2250700000000 » est le même
+        // compte : le compteur porte sur la clé normalisée.
+        String cleNumero = PhoneKey.ressembleAUnNumero(saisie) ? PhoneKey.of(saisie) : null;
+        String cleThrottle = cleNumero != null ? cleNumero : saisie;
+        if (throttle.bloque(cleThrottle)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Trop de tentatives de connexion. Réessayez dans quelques minutes.");
+        }
 
         UserAccount user = (PhoneKey.ressembleAUnNumero(saisie)
                 ? userRepository.findByPhoneKey(PhoneKey.of(saisie))
                 : userRepository.findByEmailIgnoreCase(saisie))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-                        "Identifiant ou mot de passe incorrect"));
+                .orElse(null);
 
-        if (user.passwordHash == null || !encoder.matches(password == null ? "" : password, user.passwordHash)) {
+        if (user == null || user.passwordHash == null
+                || !encoder.matches(password == null ? "" : password, user.passwordHash)) {
+            throttle.echec(cleThrottle);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiant ou mot de passe incorrect");
         }
+        throttle.succes(cleThrottle);
         return new AuthResult(createSession(user.id).token, user);
     }
 

@@ -69,6 +69,15 @@ public class AnomalyService {
                 role, message, today(), false));
     }
 
+    /** Adressée au fournisseur propriétaire de l'engin, jamais à tous les fournisseurs. */
+    private void notifyUser(String userId, String role, String message) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        notifications.save(Notification.forUser("n-" + UUID.randomUUID().toString().substring(0, 8),
+                userId, role, message, today()));
+    }
+
     private Anomaly load(String id) {
         return anomalies.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Anomalie introuvable : " + id));
@@ -131,7 +140,7 @@ public class AnomalyService {
         inspection.anomalies = mirrored;
         inspections.save(inspection);
 
-        notify("SUPPLIER", "Anomalie " + a.severity.toLowerCase() + " relevée sur " + eq.name + " (" + a.reference + ")");
+        notifyUser(a.assignedTo, "SUPPLIER", "Anomalie " + a.severity.toLowerCase() + " relevée sur " + eq.name + " (" + a.reference + ")");
         audit.record("ANOMALY_OPENED", "ANOMALY", a.id, a.reference,
                 eq.name + " — " + a.severity + " — " + a.description);
         return a;
@@ -176,9 +185,9 @@ public class AnomalyService {
         if (AnomalyWorkflow.SUBMITTED.equals(target)) {
             notify("ADMIN", "Action corrective soumise pour l'anomalie " + a.reference);
         } else if (AnomalyWorkflow.RESOLVED.equals(target) || AnomalyWorkflow.CLOSED.equals(target)) {
-            notify("SUPPLIER", "Anomalie " + a.reference + " " + (AnomalyWorkflow.RESOLVED.equals(target) ? "résolue" : "clôturée"));
+            notifyUser(a.assignedTo, "SUPPLIER", "Anomalie " + a.reference + " " + (AnomalyWorkflow.RESOLVED.equals(target) ? "résolue" : "clôturée"));
         } else if (AnomalyWorkflow.IN_PROGRESS.equals(target) && AnomalyWorkflow.UNDER_REVIEW.equals(previous)) {
-            notify("SUPPLIER", "Anomalie " + a.reference + " renvoyée en traitement");
+            notifyUser(a.assignedTo, "SUPPLIER", "Anomalie " + a.reference + " renvoyée en traitement");
         }
         audit.record("ANOMALY_" + target, "ANOMALY", a.id, a.reference, previous + " vers " + target);
         return a;

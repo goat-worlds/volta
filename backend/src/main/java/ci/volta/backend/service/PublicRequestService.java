@@ -250,13 +250,16 @@ public class PublicRequestService {
     private final CompanyContractService contracts;
     private final RentalRequestRepository rentals;
     private final RequestProofRepository proofs;
+    private final MailService mail;
     private final SecureRandom random = new SecureRandom();
 
     public PublicRequestService(PublicRequestRepository requests, RequestAttachmentRepository attachments,
                                 NotificationRepository notifications, UserRepository users,
                                 ReferenceService references, AuditService audit, AuthService authService,
                                 CurrentUser currentUser, CompanyContractService contracts,
-                                RentalRequestRepository rentals, RequestProofRepository proofs) {
+                                RentalRequestRepository rentals, RequestProofRepository proofs,
+                                MailService mail) {
+        this.mail = mail;
         this.requests = requests;
         this.attachments = attachments;
         this.notifications = notifications;
@@ -282,6 +285,22 @@ public class PublicRequestService {
         notifications.save(new Notification(shortId("n"), role, message, today(), false));
     }
 
+    /**
+     * Adressée à une seule personne. « Demande à chiffrer » partait à tous
+     * les fournisseurs, qui lisaient ainsi l'objet et la référence d'un
+     * dossier confié à un confrère. Sans destinataire (dépôt anonyme), rien.
+     */
+    private void notifyUser(String userId, String role, String message) {
+        if (blank(userId)) {
+            return;
+        }
+        notifications.save(Notification.forUser(shortId("n"), userId, role, message, today()));
+    }
+
+    /** Une forme d'adresse, pas une vérification : de quoi refuser « jean » ou « a@b ». */
+    static final java.util.regex.Pattern EMAIL =
+            java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+
     private static boolean blank(String s) {
         return s == null || s.isBlank();
     }
@@ -298,6 +317,10 @@ public class PublicRequestService {
         if (contact == null || blank(contact.name()) || blank(contact.phone()) || blank(contact.email())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Nom, téléphone et email sont nécessaires pour vous répondre.");
+        }
+        if (!EMAIL.matcher(contact.email().trim()).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "L'adresse email ne semble pas valide.");
         }
         String priority = blank(in.priority()) ? "NORMAL" : in.priority().trim().toUpperCase();
         if (!PRIORITIES.contains(priority)) {
@@ -335,6 +358,14 @@ public class PublicRequestService {
         storeAttachments(r.id, in.attachments());
 
         notify(CurrentUser.ROLE_ADMIN, "Nouvelle demande : " + r.subject + " (" + r.reference + ")");
+        // Le courriel ne porte que la nature et la référence : les coordonnées
+        // du déposant restent dans la console, derrière l'authentification.
+        mail.alertTeam("Nouvelle demande " + r.reference,
+                "Une nouvelle demande est arrivée sur VOLTA.\n\n"
+                + "Référence : " + r.reference + "\n"
+                + "Type : " + r.kind + " / " + r.intent + "\n"
+                + "Objet : " + r.subject + "\n\n"
+                + "À traiter dans la console : /admin/demandes");
         audit.record("REQUEST_RECEIVED", "REQUEST", r.id, r.reference, r.subject);
 
         return new CreateRequestReceipt(r.id, r.reference, r.trackingToken,
@@ -494,7 +525,7 @@ public class PublicRequestService {
         trace(r, "Transmise à " + supplier.name + (blank(note) ? "" : " — " + note.trim()));
         r = requests.save(r);
 
-        notify(CurrentUser.ROLE_SUPPLIER, "Demande à chiffrer : " + r.subject + " (" + r.reference + ")");
+        notifyUser(supplier.id, CurrentUser.ROLE_SUPPLIER, "Demande à chiffrer : " + r.subject + " (" + r.reference + ")");
         audit.record("REQUEST_TRANSMITTED", "REQUEST", r.id, r.reference, "vers " + supplier.name);
         return AdminView.of(r);
     }
@@ -547,6 +578,10 @@ public class PublicRequestService {
         r = requests.save(r);
 
         notify(CurrentUser.ROLE_ADMIN, "Proposition envoyée sur " + r.reference);
+        // Le client doit répondre : sans cette ligne, il ne l'apprenait
+        // qu'en rouvrant son espace par hasard.
+        notifyUser(r.clientId, CurrentUser.ROLE_CLIENT,
+                "Une proposition vous attend sur votre demande " + r.reference);
         audit.record("REQUEST_QUOTE_SENT", "REQUEST", r.id, r.reference, String.valueOf(amount));
         return AdminView.of(r);
     }
@@ -567,6 +602,7 @@ public class PublicRequestService {
                 + (blank(motif) ? "" : " : " + motif.trim()));
         r = requests.save(r);
         audit.record("REQUEST_CLOSED", "REQUEST", r.id, r.reference, blank(motif) ? "" : motif.trim());
+        notifyUser(r.clientId, CurrentUser.ROLE_CLIENT, "Votre demande " + r.reference + " a été clôturée par VOLTA");
         return AdminView.of(r);
     }
 

@@ -69,10 +69,13 @@ public class CompanyContractService {
     private final EquipmentRepository equipments;
     private final CurrentUser currentUser;
     private final AuditService audit;
+    private final ci.volta.backend.repository.NotificationRepository notifications;
 
     public CompanyContractService(UserRepository users, CompanyDocumentRepository documents,
                                   EquipmentRepository equipments,
-                                  CurrentUser currentUser, AuditService audit) {
+                                  CurrentUser currentUser, AuditService audit,
+                                  ci.volta.backend.repository.NotificationRepository notifications) {
+        this.notifications = notifications;
         this.users = users;
         this.documents = documents;
         this.equipments = equipments;
@@ -425,6 +428,7 @@ public class CompanyContractService {
         cible.contractValidatedBy = admin.id;
         cible = users.save(cible);
         audit.record("CONTRACT_VALIDATED", "USER", cible.id, cible.company, admin.name);
+        prevenir(cible, "Votre dossier a été validé par VOLTA : votre compte est actif.");
         return cible;
     }
 
@@ -448,6 +452,8 @@ public class CompanyContractService {
         cible = users.save(cible);
         audit.record("ACCOUNT_SUSPENDED", "USER", cible.id, cible.company,
                 admin.name + " — " + cible.suspendedReason);
+        prevenir(cible, "Votre compte a été suspendu par VOLTA"
+                + (cible.suspendedReason.isEmpty() ? "." : " : " + cible.suspendedReason));
         return cible;
     }
 
@@ -460,7 +466,21 @@ public class CompanyContractService {
         cible.suspendedReason = null;
         cible = users.save(cible);
         audit.record("ACCOUNT_RESTORED", "USER", cible.id, cible.company, admin.name);
+        prevenir(cible, "La suspension de votre compte a été levée par VOLTA.");
         return cible;
+    }
+
+    /**
+     * La décision de l'administration, dite à l'intéressé.
+     *
+     * Validation, suspension et levée changeaient ce que le compte peut faire
+     * sans qu'il en soit informé : il découvrait l'accès ouvert — ou fermé —
+     * au prochain clic refusé.
+     */
+    private void prevenir(UserAccount cible, String message) {
+        notifications.save(ci.volta.backend.model.Notification.forUser(
+                "n-" + java.util.UUID.randomUUID().toString().substring(0, 8),
+                cible.id, cible.role, message, java.time.LocalDate.now().toString()));
     }
 
     /** La pièce du gérant, pour que l'administration puisse la regarder. */

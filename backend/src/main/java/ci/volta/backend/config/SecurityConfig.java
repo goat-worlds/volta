@@ -222,6 +222,14 @@ public class SecurityConfig {
                 .requestMatchers("/api/opportunities/**").hasRole("ADMIN")
                 .requestMatchers("/api/audit/**").hasRole("ADMIN")
 
+                // --- Webhooks : configuration de la plateforme ---
+                // Ils ne tombaient que sous « anyRequest().authenticated() » :
+                // n'importe quel compte, y compris un client inscrit en deux
+                // minutes, pouvait lister les abonnements, en supprimer, ou en
+                // créer un vers sa propre adresse et recevoir chaque événement
+                // du catalogue — le serveur appelant l'URL fournie.
+                .requestMatchers("/api/webhooks", "/api/webhooks/**").hasRole("ADMIN")
+
                 .anyRequest().authenticated()
             )
 

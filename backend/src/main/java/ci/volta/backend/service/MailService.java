@@ -52,6 +52,9 @@ public class MailService {
     private final JavaMailSenderImpl sender;
     private final String contracts;
     private final String general;
+    private final String alertes;
+    private final java.util.concurrent.ExecutorService alertExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     public MailService(@Value("${volta.mail.host:}") String host,
                        @Value("${volta.mail.port:587}") int port,
@@ -60,9 +63,11 @@ public class MailService {
                        @Value("${volta.mail.starttls:true}") boolean starttls,
                        @Value("${volta.mail.ssl:false}") boolean ssl,
                        @Value("${volta.mail.contrats:volta@genieselect.com}") String contracts,
-                       @Value("${volta.mail.general:info@genieselect.com}") String general) {
+                       @Value("${volta.mail.general:info@genieselect.com}") String general,
+                       @Value("${volta.mail.alertes:}") String alertes) {
         this.contracts = contracts;
         this.general = general;
+        this.alertes = alertes == null || alertes.isBlank() ? general : alertes.trim();
         if (host == null || host.isBlank()) {
             this.sender = null;
             log.info("Envoi d'e-mails désactivé : SMTP_HOST n'est pas défini");
@@ -103,6 +108,29 @@ public class MailService {
     /** Un e-mail du service contrats, copie à ce même service pour archive. */
     public void sendContract(String to, String subject, String text, Attachment attachment) {
         send(contracts, List.of(to), List.of(contracts), subject, text, attachment);
+    }
+
+    /**
+     * Prévient l'équipe VOLTA d'un événement à traiter (nouvelle demande,
+     * nouvelle inscription professionnelle).
+     *
+     * Jamais bloquant : l'envoi part dans un fil à part et un échec n'est
+     * que journalisé — le dépôt d'un visiteur ne doit pas échouer parce que
+     * le serveur de messagerie est lent ou refuse. Sans SMTP, rien n'est
+     * tenté. Un seul destinataire : l'adresse interne de l'équipe
+     * (VOLTA_MAIL_ALERTES, à défaut l'adresse générale), jamais un client.
+     */
+    public void alertTeam(String subject, String text) {
+        if (sender == null || alertes == null || alertes.isBlank()) {
+            return;
+        }
+        alertExecutor.submit(() -> {
+            try {
+                send(general, List.of(alertes), List.of(), "[VOLTA] " + subject, text, null);
+            } catch (RuntimeException e) {
+                log.warn("Alerte e-mail non envoyée ({}) : {}", subject, e.getMessage());
+            }
+        });
     }
 
     /** Un e-mail depuis l'adresse générale. */

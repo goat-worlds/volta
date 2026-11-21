@@ -236,7 +236,7 @@ public class DataSeeder {
             AuthService authService,
             ReferenceService referenceService,
             @Value("${volta.seed.demo:false}") boolean seedDemo,
-            @Value("${volta.seed.catalog:true}") boolean seedCatalog,
+            @Value("${volta.seed.catalog:false}") boolean seedCatalog,
             @Value("${volta.admin.email:}") String adminEmail,
             @Value("${volta.admin.password:}") String adminPassword,
             @Value("${volta.admin.name:Administration}") String adminName) {
@@ -262,8 +262,18 @@ public class DataSeeder {
              * un accès d'administration ouvert à tous. Elle a choisi la
              * sûreté, et le site est resté vide.
              */
+            /*
+             * Opt-in depuis 1.0.10 : ces engins, annonces et avis sont
+             * inventés. Amorcés à chaque démarrage, un engin de vitrine
+             * supprimé par l'administration revenait au déploiement suivant,
+             * et de faux avis s'affichaient comme ceux de vrais clients. Le
+             * drapeau suit volta.seed.demo par défaut (application.properties).
+             */
             if (seedCatalog) {
                 CatalogSeeder.seed(users, equipment, listings, referenceService, reviews, likes);
+            } else {
+                log.info("Catalogue de présentation désactivé (volta.seed.catalog=false) : "
+                        + "aucun engin, annonce ou avis fictif n'est créé.");
             }
 
             if (seedDemo) {

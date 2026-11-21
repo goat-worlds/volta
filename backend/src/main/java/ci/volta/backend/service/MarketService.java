@@ -121,6 +121,14 @@ public class MarketService {
         notifications.save(new Notification(shortId("n"), role, message, today(), false));
     }
 
+    /** Adressée au seul vendeur de l'annonce : ses confrères n'ont pas à la lire. */
+    private void notifyUser(String userId, String role, String message) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        notifications.save(Notification.forUser(shortId("n"), userId, role, message, today()));
+    }
+
     /** Utilisateur courant s'il y en a un — la vitrine se consulte sans compte. */
     private Optional<UserAccount> visitor() {
         try {
@@ -271,7 +279,7 @@ public class MarketService {
         l.publishedAt = today();
         l.updatedAt = today();
         l = listings.save(l);
-        notify(CurrentUser.ROLE_SUPPLIER, "Votre annonce " + l.title + " est publiée sur Volta Market");
+        notifyUser(l.sellerId, CurrentUser.ROLE_SUPPLIER, "Votre annonce " + l.title + " est publiée sur Volta Market");
         audit.record("LISTING_PUBLISHED", "LISTING", l.id, l.reference, l.title);
         return l;
     }
@@ -289,7 +297,7 @@ public class MarketService {
         l.featured = false;
         l.updatedAt = today();
         l = listings.save(l);
-        notify(CurrentUser.ROLE_SUPPLIER, "Annonce " + l.title + " renvoyée pour correction : " + l.reviewNote);
+        notifyUser(l.sellerId, CurrentUser.ROLE_SUPPLIER, "Annonce " + l.title + " renvoyée pour correction : " + l.reviewNote);
         audit.record("LISTING_REJECTED", "LISTING", l.id, l.reference, l.reviewNote);
         return l;
     }
@@ -318,7 +326,7 @@ public class MarketService {
         l.soldAt = today();
         l.updatedAt = today();
         l = listings.save(l);
-        notify(CurrentUser.ROLE_SUPPLIER, "Votre annonce " + l.title + " est marquée vendue");
+        notifyUser(l.sellerId, CurrentUser.ROLE_SUPPLIER, "Votre annonce " + l.title + " est marquée vendue");
         audit.record("LISTING_SOLD", "LISTING", l.id, l.reference, l.title);
         return l;
     }

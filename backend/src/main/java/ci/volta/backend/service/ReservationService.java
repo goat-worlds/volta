@@ -68,6 +68,15 @@ public class ReservationService {
                 role, message, today(), false));
     }
 
+    /** Adressée au seul fournisseur ou client de la réservation, jamais à tout le rôle. */
+    private void notifyUser(String userId, String role, String message) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        notifications.save(Notification.forUser("n-" + UUID.randomUUID().toString().substring(0, 8),
+                userId, role, message, today()));
+    }
+
     private RentalRequest move(RentalRequest r, String target, String action, String details) {
         RentalWorkflow.checkTransition(r.status, target);
         r.status = target;
@@ -105,7 +114,7 @@ public class ReservationService {
         RentalRequest r = load(requestId);
         r.adminNote = note == null ? r.adminNote : note.trim();
         RentalRequest saved = move(r, RentalWorkflow.QUALIFIED, "RENTAL_QUALIFIED", note);
-        notify("SUPPLIER", "Réservation " + saved.reference + " qualifiée par VOLTA — votre réponse est attendue");
+        notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " qualifiée par VOLTA — votre réponse est attendue");
         return saved;
     }
 
@@ -115,8 +124,8 @@ public class ReservationService {
         RentalRequest r = load(requestId);
         if (note != null && !note.isBlank()) r.adminNote = note.trim();
         RentalRequest saved = move(r, RentalWorkflow.CONFIRMED, "RENTAL_CONFIRMED", note);
-        notify("SUPPLIER", "Réservation " + saved.reference + " confirmée — mise en relation avec le client");
-        notify("CLIENT", "Votre réservation " + saved.reference + " est confirmée");
+        notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " confirmée — mise en relation avec le client");
+        notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " est confirmée");
         return saved;
     }
 
@@ -153,8 +162,8 @@ public class ReservationService {
         RentalRequest r = load(requestId);
         r.adminNote = reason.trim();
         RentalRequest saved = move(r, RentalWorkflow.CANCELLED, "RENTAL_CANCELLED", reason);
-        notify("SUPPLIER", "Réservation " + saved.reference + " annulée par VOLTA");
-        notify("CLIENT", "Votre réservation " + saved.reference + " a été annulée");
+        notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " annulée par VOLTA");
+        notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " a été annulée");
         return saved;
     }
 }

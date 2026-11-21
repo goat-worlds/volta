@@ -34,6 +34,18 @@ public class WebhookService {
     }
 
     public WebhookEndpoint register(String url, String event) {
+        java.net.URI cible;
+        try {
+            cible = url == null ? null : java.net.URI.create(url.trim());
+        } catch (IllegalArgumentException e) {
+            cible = null;
+        }
+        if (cible == null || cible.getHost() == null
+                || !("https".equalsIgnoreCase(cible.getScheme()) || "http".equalsIgnoreCase(cible.getScheme()))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Adresse de webhook invalide (http ou https attendu)");
+        }
+        url = cible.toString();
         WebhookEndpoint endpoint = new WebhookEndpoint();
         endpoint.id = "wh-" + UUID.randomUUID().toString().substring(0, 8);
         endpoint.url = url;

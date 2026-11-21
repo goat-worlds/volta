@@ -37,10 +37,43 @@ public class AuthController {
 
     private final AuthService authService;
     private final CurrentUser currentUser;
+    private final ci.volta.backend.repository.NotificationRepository notifications;
+    private final ci.volta.backend.service.MailService mail;
 
-    public AuthController(AuthService authService, CurrentUser currentUser) {
+    public AuthController(AuthService authService, CurrentUser currentUser,
+                          ci.volta.backend.repository.NotificationRepository notifications,
+                          ci.volta.backend.service.MailService mail) {
         this.authService = authService;
         this.currentUser = currentUser;
+        this.notifications = notifications;
+        this.mail = mail;
+    }
+
+    /**
+     * Une inscription professionnelle attend l'administration : un fournisseur,
+     * une équipe technique ou une entreprise doivent être vus, leur contrat
+     * validé, avant de pouvoir travailler. Rien ne le signalait — le compte
+     * attendait jusqu'à ce que quelqu'un ouvre la liste des utilisateurs.
+     *
+     * Le particulier n'est pas signalé : il n'a rien à faire valider.
+     */
+    private void signalerInscription(UserAccount u) {
+        String libelle = switch (u.role == null ? "" : u.role) {
+            case "SUPPLIER" -> "fournisseur";
+            case "TECHNICAL" -> "équipe technique";
+            case "CLIENT" -> "ENTREPRISE".equals(u.clientType) ? "entreprise cliente" : null;
+            default -> null;
+        };
+        if (libelle == null) {
+            return;
+        }
+        String structure = u.company == null || u.company.isBlank() ? "(sans raison sociale)" : u.company;
+        notifications.save(ci.volta.backend.model.Notification.forRole(
+                "n-" + java.util.UUID.randomUUID().toString().substring(0, 8), CurrentUser.ROLE_ADMIN,
+                "Nouvelle inscription " + libelle + " : " + structure, java.time.LocalDate.now().toString()));
+        mail.alertTeam("Nouvelle inscription " + libelle,
+                "Un compte " + libelle + " vient d'être créé sur VOLTA : " + structure + ".\n\n"
+                + "Dossier à examiner dans la console d'administration.");
     }
 
     @PostMapping("/register")
@@ -51,6 +84,7 @@ public class AuthController {
                 body.role(), body.company(), body.city(),
                 body.clientType(), body.rccm(), body.dfe(), body.managerEmail(),
                 body.managerIdDocument()));
+        signalerInscription(result.user());
         return new AuthResponse(result.token(), result.user());
     }
 
