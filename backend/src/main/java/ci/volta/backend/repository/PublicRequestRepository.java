@@ -12,6 +12,13 @@ public interface PublicRequestRepository extends JpaRepository<PublicRequest, St
 
     Optional<PublicRequest> findByReference(String reference);
 
+    /** Verrou de ligne pour l'envoi et la vérification d'un code (double soumission, envois simultanés). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from PublicRequest r where r.reference = :reference")
+    Optional<PublicRequest> lockByReference(@Param("reference") String reference);
+
+    List<PublicRequest> findByStatusAndCreatedAtLessThan(String status, String createdAt);
+
     List<PublicRequest> findAllByOrderByCreatedAtDesc();
 
     /** Ce qu'un fournisseur voit : uniquement ce que VOLTA lui a transmis. */

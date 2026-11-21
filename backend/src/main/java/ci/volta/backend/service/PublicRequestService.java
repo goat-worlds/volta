@@ -309,6 +309,18 @@ public class PublicRequestService {
     // Dépôt (public, sans compte)
     // ------------------------------------------------------------------
 
+    /** Demande déposée, en attente du code de vérification (VOLTA_OTP_ENABLED). Hors du flux de traitement. */
+    public static final String PENDING_VERIFICATION = "PENDING_VERIFICATION";
+    /** Demande jamais vérifiée, fermée automatiquement. */
+    public static final String EXPIRED = "EXPIRED";
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.verification.RequestOtpService otp;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.messaging.BrevoService brevo;
+    @org.springframework.beans.factory.annotation.Value("${volta.site-url:https://www.voltaci.com}")
+    private String siteUrl = "https://www.voltaci.com";
+
     public CreateRequestReceipt createRequest(CreateRequestInput in) {
         if (in == null || blank(in.kind()) || blank(in.intent()) || blank(in.subject())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Demande incomplète.");
@@ -344,7 +356,8 @@ public class PublicRequestService {
         r.contactPhone = contact.phone().trim();
         r.contactEmail = contact.email().trim();
         r.contactCity = contact.city() == null ? "" : contact.city().trim();
-        r.status = RequestWorkflow.RECEIVED;
+        boolean verify = otp != null && otp.required();
+        r.status = verify ? PENDING_VERIFICATION : RequestWorkflow.RECEIVED;
         // Le dépôt reste ouvert aux visiteurs : on note le compte s'il y en a
         // un, sans jamais l'exiger.
         r.clientId = currentUser.optional().map(u -> u.id).orElse(null);
@@ -357,6 +370,40 @@ public class PublicRequestService {
 
         storeAttachments(r.id, in.attachments());
 
+        if (verify) {
+            /* Personne n'est averti avant que le déposant ait saisi son code. */
+            audit.record("REQUEST_AWAITING_VERIFICATION", "REQUEST", r.id, r.reference, r.subject);
+        } else {
+            announce(r);
+        }
+
+        return new CreateRequestReceipt(r.id, r.reference, r.trackingToken,
+                TrackingTokens.trackingCode(r.reference, r.trackingToken), r.status, r.createdAt);
+    }
+
+    /** Code saisi et accepté : la demande entre dans le flux, exactement comme un dépôt sans vérification. */
+    public void markVerified(PublicRequest r) {
+        r.status = RequestWorkflow.RECEIVED;
+        r.updatedAt = Instant.now().toString();
+        requests.save(r);
+        announce(r);
+        if (brevo != null && r.contactEmail != null && r.contactEmail.contains("@")) {
+            brevo.sendEmail("request.received", r.contactEmail, r.contactName,
+                    "VOLTA : demande " + r.reference + " enregistrée",
+                    ci.volta.backend.verification.RequestEmails.receivedHtml(siteUrl, r),
+                    ci.volta.backend.verification.RequestEmails.receivedText(siteUrl, r));
+        }
+    }
+
+    /** Jamais vérifiée dans le délai : fermée sans prévenir ni l'équipe ni un fournisseur. */
+    public void markExpired(PublicRequest r) {
+        r.status = EXPIRED;
+        r.updatedAt = Instant.now().toString();
+        requests.save(r);
+        audit.record("REQUEST_EXPIRED", "REQUEST", r.id, r.reference, "code jamais saisi");
+    }
+
+    private void announce(PublicRequest r) {
         notify(CurrentUser.ROLE_ADMIN, "Nouvelle demande : " + r.subject + " (" + r.reference + ")");
         // Le courriel ne porte que la nature et la référence : les coordonnées
         // du déposant restent dans la console, derrière l'authentification.
@@ -367,9 +414,6 @@ public class PublicRequestService {
                 + "Objet : " + r.subject + "\n\n"
                 + "À traiter dans la console : /admin/demandes");
         audit.record("REQUEST_RECEIVED", "REQUEST", r.id, r.reference, r.subject);
-
-        return new CreateRequestReceipt(r.id, r.reference, r.trackingToken,
-                TrackingTokens.trackingCode(r.reference, r.trackingToken), r.status, r.createdAt);
     }
 
     private void storeAttachments(String requestId, List<AttachmentInput> inputs) {

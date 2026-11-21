@@ -101,6 +101,9 @@ public class SecurityConfig {
                 // « /api/admin/** » plus bas.
                 .requestMatchers(HttpMethod.POST, "/api/public/requests").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/public/requests/track/*").permitAll()
+                // Code de vérification d'une demande : la référence et le secret
+                // de suivi tiennent lieu de compte (contrôlés par le service).
+                .requestMatchers("/api/public/requests/*/otp", "/api/public/requests/*/otp/*").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 // Spring redirige vers /error après une exception du contrôleur.
                 // Protéger cette route ferait répondre 401 à la place du statut
