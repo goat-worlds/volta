@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { HOME_BY_ROLE } from '../../components/RequireRole'
+import { estRetourPublic, retourApresConnexion } from '../../lib/brouillon'
 import type { ClientType, Role } from '../../store/types'
 
 /**
@@ -117,7 +118,10 @@ export default function Register() {
    * l'inscription déposerait le nouveau venu sur son tableau de bord et il
    * devrait retrouver seul la machine qu'il regardait une minute plus tôt.
    */
-  const retour = (location.state as { from?: string } | null)?.from ?? null
+  const etat = location.state as { from?: string; motif?: string } | null
+  const retour = etat?.from ?? null
+  /** Venu de « Valider » : sa demande attend, on le lui dit. */
+  const pourEnvoyer = etat?.motif === 'envoi'
 
   const [role, setRole] = useState<Role>('CLIENT')
   const [clientType, setClientType] = useState<ClientType>('PARTICULIER')
@@ -203,7 +207,13 @@ export default function Register() {
             ? { name, phone, password, role, clientType: 'PARTICULIER' }
             : { name, email, phone, password, role, company, city },
       )
-      navigate(retour ?? HOME_BY_ROLE[user.role] ?? '/')
+      const home = HOME_BY_ROLE[user.role] ?? '/'
+      navigate(
+        retour && (estRetourPublic(retour) || retour.startsWith(home))
+          ? retour
+          : (retourApresConnexion() ?? home),
+        { replace: true },
+      )
     } catch (err) {
       /*
        * Le serveur dit pourquoi ; l'écran le disait à sa place.
@@ -392,6 +402,13 @@ export default function Register() {
                 })}
               </div>
             </fieldset>
+          )}
+
+          {pourEnvoyer && (
+            <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Votre demande est gardée. Créez votre compte (ou connectez-vous) : vous reviendrez
+              aussitôt à votre demande pour la valider.
+            </p>
           )}
 
           <form onSubmit={submit} className="mt-8">
@@ -679,7 +696,7 @@ export default function Register() {
 
           <p className="text-center text-sm text-papier-600">
             Vous avez déjà un compte ?{' '}
-            <Link to="/connexion" className="font-semibold text-btp-600 hover:text-btp-700">
+            <Link to="/connexion" state={retour ? { from: retour } : undefined} className="font-semibold text-btp-600 hover:text-btp-700">
               Se connecter
             </Link>
           </p>

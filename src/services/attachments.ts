@@ -43,6 +43,20 @@ export function saveAttachment(file: File): Promise<AttachmentMeta> {
   })
 }
 
+/**
+ * Le contenu d'une pièce, pour le brouillon gardé pendant l'inscription
+ * (lib/brouillon.ts). Le brouillon tente de le ranger ; si le navigateur
+ * refuse (fichier trop lourd), le formulaire demandera de le resélectionner.
+ */
+export function exportAttachment(id: string): { dataUrl: string; name: string; type: string } | null {
+  return pending.get(id) ?? null
+}
+
+/** Remet en mémoire une pièce reprise d'un brouillon. */
+export function importAttachment(id: string, entry: { dataUrl: string; name: string; type: string }): void {
+  pending.set(id, entry)
+}
+
 export function removeAttachment(id: string): void {
   pending.delete(id)
 }

@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import Logo from '../../components/Logo'
 import { useStore } from '../../store/StoreContext'
 import { HOME_BY_ROLE } from '../../components/RequireRole'
-import { estParcoursProtege } from '../../components/RequireLogin'
+import { estRetourPublic, retourApresConnexion } from '../../lib/brouillon'
 import { Card } from '../../components/ui'
 import { roleTheme } from '../../lib/roleTheme'
 import type { Role } from '../../store/types'
@@ -116,8 +116,12 @@ export default function Login() {
       // espace : sinon la garde le renverrait aussitôt, et il ferait l'aller-
       // retour sans comprendre pourquoi.
       const home = HOME_BY_ROLE[user.role] ?? '/'
-      // Un parcours de l'accueil s'ouvre à tout compte : on y revient aussi.
-      navigate(from && (from.startsWith(home) || estParcoursProtege(from)) ? from : home, { replace: true })
+      // Une page publique (fiche, Market, parcours dont l'envoi attendait la
+      // connexion) s'ouvre à tout compte : on y revient aussi. Sans « from »
+      // (nouvel onglet, lien e-mail), le brouillon en attente dit où aller.
+      const cible =
+        from && (from.startsWith(home) || estRetourPublic(from)) ? from : (retourApresConnexion() ?? home)
+      navigate(cible, { replace: true })
     } catch {
       setError(failure)
     } finally {

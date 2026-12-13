@@ -14,6 +14,7 @@ import {
   Tag,
 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
+import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brouillon'
 import { errorMessage, ApiError } from '../../store/api'
 import type { PublicListing, PurchaseRequest } from '../../store/types'
 import { getListing, requestOffer } from '../../services/market'
@@ -49,7 +50,9 @@ export default function MarketListing() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [photo, setPhoto] = useState(0)
 
-  const [values, setValues] = useState({
+  // Retour d'inscription : la commande commencée est reprise telle quelle.
+  const cleBrouillon = `market:${id}`
+  const [values, setValues] = useState(() => ({
     contactName: '',
     contactCompany: '',
     contactPhone: '',
@@ -57,7 +60,8 @@ export default function MarketListing() {
     contactCity: '',
     quantity: '1',
     message: '',
-  })
+    ...lireBrouillon<Record<string, string>>(cleBrouillon),
+  }))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -111,17 +115,10 @@ export default function MarketListing() {
     /*
      * Un compte est exigé pour commander.
      *
-     * La commande a été ouverte sans compte un temps. VOLTA a tranché
-     * autrement : commander engage une machine et un prix, et l'on veut savoir
-     * à qui l'on répond. La destination est mémorisée pour que le visiteur
-     * revienne sur l'annonce qu'il regardait, et non sur une page d'accueil où
-     * il devrait la retrouver.
+     * Il est vérifié à l’ENVOI, une fois la saisie validée : le visiteur
+     * remplit librement, sa commande est gardée pendant l’inscription et il
+     * revient sur l’annonce pour la valider (lib/brouillon.ts).
      */
-    if (!currentUser) {
-      navigate('/inscription', { state: { from: pathname } })
-      return
-    }
-
     const found: Record<string, string> = {}
     for (const field of ['contactName', 'contactPhone', 'contactEmail'] as const) {
       if (!values[field].trim()) found[field] = 'Nécessaire pour vous répondre.'
@@ -129,6 +126,13 @@ export default function MarketListing() {
     if (Number(values.quantity) < 1) found.quantity = 'Au moins 1.'
     setErrors(found)
     if (Object.keys(found).length > 0) return
+
+    // Sans compte : la commande est gardée, et l'inscription ramène ici.
+    if (!currentUser) {
+      garderBrouillon(cleBrouillon, pathname, values)
+      navigate('/inscription', { state: { from: pathname, motif: 'envoi' } })
+      return
+    }
 
     setSending(true)
     setFailure(null)
@@ -142,6 +146,7 @@ export default function MarketListing() {
         quantity: Number(values.quantity),
         message: values.message,
       })
+      oublierBrouillon(cleBrouillon)
       setDone(request)
     } catch (err) {
       setFailure(errorMessage(err, 'Votre demande n’a pas pu être envoyée.'))
@@ -366,7 +371,7 @@ export default function MarketListing() {
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-btp-500 px-6 py-3 text-sm font-bold text-white transition hover:bg-btp-600 disabled:opacity-60"
                 >
                   <Send size={16} />
-                  {sending ? 'Envoi…' : 'Commander'}
+                  {sending ? 'Envoi…' : currentUser ? 'Commander' : 'Valider et créer mon compte'}
                 </button>
                 <p className="text-center text-xs text-papier-600">
                   VOLTA reçoit votre commande et pilote la mise en relation avec le vendeur.

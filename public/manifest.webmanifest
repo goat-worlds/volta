@@ -11,7 +11,10 @@
   "orientation": "portrait-primary",
   "background_color": "#0b1f3a",
   "theme_color": "#0b1f3a",
-  "categories": ["business", "productivity"],
+  "categories": [
+    "business",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icons/volta-192.png",
@@ -37,6 +40,11 @@
       "name": "Engins à louer",
       "short_name": "Catalogue",
       "url": "/catalogue"
+    },
+    {
+      "name": "Faire une demande",
+      "short_name": "Demande",
+      "url": "/demande/location"
     },
     {
       "name": "Volta Market",

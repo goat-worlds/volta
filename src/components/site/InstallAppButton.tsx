@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download, X } from 'lucide-react'
 
 /**
@@ -16,10 +16,16 @@ import { Download, X } from 'lucide-react'
  * geste à faire à la main, et disparaît si l'application tourne déjà installée.
  */
 
-/** L'événement n'est pas dans la bibliothèque de types standard. */
-interface InstallPromptEvent extends Event {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+/** Exposé par public/volta-install.js, chargé avant l'application. */
+interface VoltaInstall {
+  disponible: () => boolean
+  installee: () => boolean
+  installer: () => Promise<'accepted' | 'dismissed' | 'indisponible'>
+  ecouter: (fn: () => void) => () => void
+}
+
+function voltaInstall(): VoltaInstall | null {
+  return (window as Window & { voltaInstall?: VoltaInstall }).voltaInstall ?? null
 }
 
 function isStandalone() {
@@ -36,6 +42,18 @@ function isApple() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent)
 }
 
+/*
+ * Masqué si l'application tourne installée, ou si elle l'a été depuis ce
+ * navigateur et que celui-ci ne propose plus de l'installer. Une invitation
+ * qui revient veut dire qu'elle a été désinstallée : le bouton réapparaît.
+ */
+function lireEtat() {
+  const api = voltaInstall()
+  const ready = api?.disponible() ?? false
+  const installed = isStandalone() || (!ready && (api?.installee() ?? false))
+  return { ready, installed }
+}
+
 export default function InstallAppButton({
   tone = 'light',
   className = '',
@@ -43,48 +61,27 @@ export default function InstallAppButton({
   tone?: 'light' | 'dark'
   className?: string
 }) {
-  const prompt = useRef<InstallPromptEvent | null>(null)
-  const [ready, setReady] = useState(false)
-  const [installed, setInstalled] = useState(isStandalone)
+  const [{ ready, installed }, setEtat] = useState(lireEtat)
   const [help, setHelp] = useState(false)
 
   useEffect(() => {
-    const onPrompt = (e: Event) => {
-      // Sans cela, Chrome affiche sa propre bannière : l'invitation
-      // apparaîtrait deux fois, à deux endroits, pour la même action.
-      e.preventDefault()
-      prompt.current = e as InstallPromptEvent
-      setReady(true)
-    }
-    const onInstalled = () => {
-      prompt.current = null
-      setReady(false)
-      setInstalled(true)
-    }
-    window.addEventListener('beforeinstallprompt', onPrompt)
-    window.addEventListener('appinstalled', onInstalled)
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt)
-      window.removeEventListener('appinstalled', onInstalled)
-    }
+    const api = voltaInstall()
+    // Le script a pu capter l'invitation entre le premier rendu et ici.
+    setEtat(lireEtat())
+    return api?.ecouter(() => setEtat(lireEtat()))
   }, [])
 
   // Déjà installée : proposer de l'installer encore n'aurait aucun sens.
   if (installed) return null
 
   const handleClick = async () => {
-    const event = prompt.current
-    if (!event) {
+    const api = voltaInstall()
+    if (!api || !api.disponible()) {
       setHelp((open) => !open)
       return
     }
-    await event.prompt()
-    const { outcome } = await event.userChoice
-    // Un événement ne se rejoue pas : le navigateur en émettra un nouveau s'il
-    // juge l'installation encore pertinente.
-    prompt.current = null
-    setReady(false)
-    if (outcome === 'accepted') setInstalled(true)
+    await api.installer()
+    setEtat(lireEtat())
   }
 
   const skin =

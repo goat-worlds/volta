@@ -6,6 +6,7 @@ import {
   ShieldCheck, Wrench, XCircle,
 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
+import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brouillon'
 import { createRequest, type RequestReceipt } from '../../services/requests'
 import { RequestVerification } from '../../components/requests/RequestVerification'
 import { Card, EmptyState, LevelBadge, Modal, fmtPrice } from '../../components/ui'
@@ -21,12 +22,19 @@ export default function EquipmentDetail() {
   const { pathname } = useLocation()
   const { equipment, categories, currentUser } = useStore()
   const eq = equipment.find((e) => e.id === id)
-  const [modalOpen, setModalOpen] = useState(false)
+  /*
+   * Le formulaire de devis s'ouvre sans compte ; le compte n'est demandé qu'à
+   * l'envoi. Si le visiteur revient d'une inscription, son brouillon est repris
+   * et la fenêtre se rouvre : il n'a plus qu'à envoyer.
+   */
+  const cleBrouillon = `devis:${id ?? ''}`
+  const [brouillonDevis] = useState(() => lireBrouillon<Record<string, string | number>>(cleBrouillon))
+  const [modalOpen, setModalOpen] = useState(() => brouillonDevis !== null)
   /** La photo montrée en grand ; les vignettes la changent. */
   const [photoActive, setPhotoActive] = useState(0)
   const toast = useToast()
   const [sending, setSending] = useState(false)
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     startDate: '',
     endDate: '',
     quantity: 1,
@@ -35,7 +43,20 @@ export default function EquipmentDetail() {
     contactPhone: '',
     contactEmail: '',
     contactCity: '',
-  })
+    ...brouillonDevis,
+  }))
+
+  // Le compte complète ce qui est resté vide, sans écraser la saisie.
+  useEffect(() => {
+    if (!currentUser) return
+    setForm((f) => ({
+      ...f,
+      contactName: f.contactName || currentUser.name || '',
+      contactPhone: f.contactPhone || currentUser.phone || '',
+      contactEmail: f.contactEmail || currentUser.email || '',
+      contactCity: f.contactCity || currentUser.city || '',
+    }))
+  }, [currentUser])
   /** Ce que le déposant garde : sans la référence, il perd son dossier. */
   const [recu, setRecu] = useState<RequestReceipt | null>(null)
 
@@ -68,33 +89,14 @@ export default function EquipmentDetail() {
   const cat = categories.find((c) => c.id === eq.categoryId)
 
   /**
-   * Un compte est exigé pour demander un prix.
+   * Un compte est exigé pour ENVOYER une demande de prix, pas pour la remplir.
    *
-   * Le formulaire a été ouvert sans compte un temps, par cohérence avec les
-   * huit parcours. VOLTA a tranché autrement : un devis engage une machine, une
-   * date et un propriétaire, et l'on veut savoir à qui l'on répond avant d'y
-   * passer du temps.
-   *
-   * La destination est mémorisée : après inscription, le visiteur revient sur
-   * la fiche qu'il regardait, pas sur une page d'accueil où il devrait
-   * retrouver l'engin.
+   * Un devis engage une machine, une date et un propriétaire : on veut savoir
+   * à qui l'on répond. Mais le visiteur explore et remplit librement ; c'est à
+   * l'envoi que la saisie est gardée, qu'il s'inscrit, puis qu'il revient sur
+   * cette fiche, fenêtre rouverte, pour valider.
    */
-  const handleQuoteClick = () => {
-    if (!currentUser) {
-      navigate('/inscription', { state: { from: pathname } })
-      return
-    }
-    {
-      setForm((f) => ({
-        ...f,
-        contactName: f.contactName || currentUser.name,
-        contactPhone: f.contactPhone || currentUser.phone,
-        contactEmail: f.contactEmail || currentUser.email,
-        contactCity: f.contactCity || currentUser.city,
-      }))
-    }
-    setModalOpen(true)
-  }
+  const handleQuoteClick = () => setModalOpen(true)
 
   /**
    * La demande rejoint le moteur commun.
@@ -110,6 +112,11 @@ export default function EquipmentDetail() {
    */
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!currentUser) {
+      garderBrouillon(cleBrouillon, pathname, form)
+      navigate('/inscription', { state: { from: pathname, motif: 'envoi' } })
+      return
+    }
     setSending(true)
     try {
       const receipt = await createRequest({
@@ -137,6 +144,7 @@ export default function EquipmentDetail() {
         },
       })
       setRecu(receipt)
+      oublierBrouillon(cleBrouillon)
       if (receipt.status !== 'PENDING_VERIFICATION') {
         toast.success(
           'Demande de devis envoyée',
@@ -514,7 +522,11 @@ export default function EquipmentDetail() {
             disabled={sending}
             className="mt-2 rounded-lg bg-btp-500 py-2.5 font-semibold text-white transition hover:bg-btp-600 disabled:opacity-60"
           >
-            {sending ? 'Envoi en cours…' : 'Envoyer la demande de devis'}
+            {sending
+              ? 'Envoi en cours…'
+              : currentUser
+                ? 'Envoyer la demande de devis'
+                : 'Valider et créer mon compte'}
           </button>
         </form>
         )}

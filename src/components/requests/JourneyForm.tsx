@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Copy, PenLine, Phone, Send, UserX } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Check, Copy, LockKeyhole, PenLine, Phone, Send, UserX } from 'lucide-react'
 import type { Journey, FieldDef } from '../../lib/journeys'
 import { RequestVerification } from './RequestVerification'
 import { createRequest, type RequestAttachmentInput, type RequestReceipt } from '../../services/requests'
-import { attachmentPayload, parseAttachment } from '../../services/attachments'
+import { attachmentPayload, exportAttachment, importAttachment, parseAttachment } from '../../services/attachments'
+import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brouillon'
+import type { IntentId } from '../../types/domain'
 import { contactDefaults, firstName, forgetVisitor, readVisitor, rememberVisitor } from '../../services/profile'
 import { parcoursPour } from '../../lib/etapes'
 import { TELEPHONE } from '../../lib/siteNav'
@@ -97,13 +99,52 @@ function missingMessage(field: FieldDef): string {
   return `Il nous faut ${label} pour traiter votre demande.`
 }
 
+/**
+ * Les parcours qui exigent un compte AU MOMENT DE L'ENVOI.
+ *
+ * Le formulaire s'ouvre et se remplit sans compte : on visite tout, on décrit
+ * son besoin, et c'est seulement « Envoyer » qui demande de s'inscrire. La
+ * saisie est gardée (lib/brouillon.ts) et reprise au retour, à l'étape de
+ * validation. Les autres parcours (candidature, Gold, catalogue entreprise,
+ * accompagnement, demande Market libre) partent sans compte, comme avant.
+ */
+const INTENTIONS_AVEC_COMPTE: ReadonlySet<IntentId> = new Set<IntentId>([
+  'RENT_EQUIPMENT',
+  'FIND_TECHNICIAN',
+  'MAINTAIN_EQUIPMENT',
+  'TRAIN_TEAM',
+  'BUILD_BASE_LIFE',
+  'FLEET_NEED',
+  'BUY_PARTS',
+  'OFFER_EQUIPMENT',
+])
+
+/** Ce que le brouillon garde pendant l'inscription. */
+interface BrouillonParcours {
+  values: Record<string, string>
+  stepIndex: number
+  pieces?: Record<string, { dataUrl: string; name: string; type: string }>
+}
+
 export default function JourneyForm({ journey }: { journey: Journey }) {
+  const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const exigeCompte = INTENTIONS_AVEC_COMPTE.has(journey.intent)
+  // Lu une fois, au montage : c'est le retour d'une inscription.
+  const [brouillon] = useState(() => {
+    const b = lireBrouillon<BrouillonParcours>(journey.intent)
+    if (b?.pieces) for (const [id, entry] of Object.entries(b.pieces)) importAttachment(id, entry)
+    return b
+  })
+
   // Le carnet local est lu une fois : relire à chaque rendu ferait réapparaître
   // des coordonnées que la personne vient justement de faire oublier.
   const [visitor, setVisitor] = useState(() => readVisitor())
   const known = firstName(visitor)
 
-  const [stepIndex, setStepIndex] = useState(0)
+  const [stepIndex, setStepIndex] = useState(() =>
+    brouillon ? Math.min(Math.max(0, brouillon.stepIndex), journey.steps.length - 1) : 0,
+  )
   /*
    * Le compte connecté prime sur le carnet de l'appareil.
    *
@@ -113,9 +154,30 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
    * compte qui dit la vérité.
    */
   const { currentUser, equipment } = useStore()
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    contactDefaults(visitor, currentUser),
-  )
+  const [values, setValues] = useState<Record<string, string>>(() => ({
+    ...contactDefaults(visitor, currentUser),
+    ...brouillon?.values,
+  }))
+
+  /*
+   * De retour d'inscription, le compte complète ce que le brouillon a laissé
+   * vide (un e-mail, une ville) sans écraser ce que la personne a tapé.
+   */
+  useEffect(() => {
+    if (!currentUser) return
+    const duCompte = contactDefaults(null, currentUser)
+    setValues((previous) => {
+      let change = false
+      const next = { ...previous }
+      for (const [k, v] of Object.entries(duCompte)) {
+        if (!(next[k] ?? '').trim() && v) {
+          next[k] = v
+          change = true
+        }
+      }
+      return change ? next : previous
+    })
+  }, [currentUser])
 
   /*
    * Le parc, pour les parcours qui portent sur une machine existante.
@@ -201,8 +263,34 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
     })
   }
 
+  /**
+   * Sans compte : la saisie est rangée, on part s'inscrire, et l'inscription
+   * (ou la connexion) ramène ici, à cette même étape de validation.
+   */
+  const partirSInscrire = () => {
+    const pieces: NonNullable<BrouillonParcours['pieces']> = {}
+    for (const field of journey.steps.flatMap((s) => s.fields)) {
+      if (field.kind !== 'file') continue
+      const meta = parseAttachment(values[field.name] ?? '')
+      const entry = meta && exportAttachment(meta.id)
+      if (meta && entry) pieces[meta.id] = entry
+    }
+    const retour = pathname + search
+    const data: BrouillonParcours = { values, stepIndex, pieces }
+    // Une pièce trop lourde pour le navigateur : on garde au moins le texte,
+    // le formulaire demandera de la resélectionner au retour.
+    if (!garderBrouillon(journey.intent, retour, data)) {
+      garderBrouillon(journey.intent, retour, { values, stepIndex })
+    }
+    navigate('/inscription', { state: { from: retour, motif: 'envoi' } })
+  }
+
   const submit = async () => {
     if (!validateStep()) return
+    if (exigeCompte && !currentUser) {
+      partirSInscrire()
+      return
+    }
     setSubmitting(true)
     setFailure(null)
     try {
@@ -225,6 +313,7 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
       // Retenu seulement maintenant : garder les coordonnées d'un formulaire
       // abandonné reviendrait à ficher quelqu'un qui n'a rien envoyé.
       rememberVisitor(contact, receipt.reference)
+      oublierBrouillon(journey.intent)
       setSubmitted(receipt)
     } catch (err) {
       // La demande n'est pas partie : le dire, plutôt que d'afficher une
@@ -425,6 +514,16 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
         <h2 className="volta-display text-2xl text-acier-900">{step.title}</h2>
         {step.intro && <p className="mt-1.5 leading-relaxed text-papier-600">{step.intro}</p>}
 
+        {/* Retour d'inscription : la demande attendait, on le dit. */}
+        {isLast && brouillon && currentUser && (
+          <div className="mt-5 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <Check size={16} className="mt-0.5 shrink-0" />
+            <span>
+              Vous êtes connecté. Votre demande vous attendait : relisez-la et envoyez-la.
+            </span>
+          </div>
+        )}
+
         {/* Coordonnées reconnues : dit franchement, et défaisable. Préremplir en
             silence donnerait l'impression d'être suivi. */}
         {isLast && visitor && known && (
@@ -502,8 +601,12 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
               disabled={submitting}
               className="inline-flex items-center gap-2 rounded-xl bg-btp-500 px-6 py-3 text-sm font-bold text-white transition hover:bg-btp-600 disabled:opacity-60"
             >
-              <Send size={16} />
-              {submitting ? 'Envoi…' : 'Envoyer ma demande'}
+              {exigeCompte && !currentUser ? <LockKeyhole size={16} /> : <Send size={16} />}
+              {submitting
+                ? 'Envoi…'
+                : exigeCompte && !currentUser
+                  ? 'Valider et créer mon compte'
+                  : 'Envoyer ma demande'}
             </button>
           ) : (
             <button
@@ -517,6 +620,22 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
           )}
         </div>
       </div>
+
+      {isLast && exigeCompte && !currentUser && (
+        <p className="mt-4 text-sm text-papier-700">
+          Un compte VOLTA est demandé pour envoyer. Votre saisie est gardée : après
+          l’inscription (ou la{' '}
+          <Link
+            to="/connexion"
+            state={{ from: pathname + search }}
+            onClick={() => garderBrouillon<BrouillonParcours>(journey.intent, pathname + search, { values, stepIndex })}
+            className="font-semibold text-btp-700 underline underline-offset-2"
+          >
+            connexion
+          </Link>
+          ), vous revenez ici pour l’envoyer.
+        </p>
+      )}
 
       <p className="mt-5 text-sm text-papier-600">
         Votre demande arrive chez VOLTA, qui la lit et la qualifie avant toute mise en

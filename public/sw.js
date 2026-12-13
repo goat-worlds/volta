@@ -19,12 +19,12 @@
  * Le numéro ci-dessous ouvre un cache neuf : le changer met au rebut tout ce
  * qui a été gardé par la version précédente.
  */
-const VERSION = 'volta-v1'
+const VERSION = 'volta-v2'
 const SHELL = `${VERSION}-shell`
 const RUNTIME = `${VERSION}-runtime`
 
 /** Ce qu'il faut pour afficher quelque chose sans réseau dès la première fois. */
-const PRECACHE = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/volta-192.png']
+const PRECACHE = ['/', '/manifest.webmanifest', '/volta-install.js', '/favicon.svg', '/icons/volta-192.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
