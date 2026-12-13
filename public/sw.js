@@ -19,7 +19,7 @@
  * Le numéro ci-dessous ouvre un cache neuf : le changer met au rebut tout ce
  * qui a été gardé par la version précédente.
  */
-const VERSION = 'volta-v2'
+const VERSION = 'volta-v3'
 const SHELL = `${VERSION}-shell`
 const RUNTIME = `${VERSION}-runtime`
 
@@ -53,6 +53,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api')) return
+  // Demandé « sans cache » (la vérification de nouvelle version, main.tsx) :
+  // répondre depuis le cache ferait croire que rien n'a changé.
+  if (request.cache === 'no-store') return
 
   // Navigation : le réseau d'abord, le coquillage en secours.
   if (request.mode === 'navigate') {
