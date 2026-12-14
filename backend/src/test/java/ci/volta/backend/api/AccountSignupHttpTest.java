@@ -153,12 +153,11 @@ class AccountSignupHttpTest {
     }
 
     @Test
-    @DisplayName("Fournisseur, équipe technique, entreprise : l'administration n'est prévenue qu'après le code")
+    @DisplayName("Fournisseur, entreprise : l'administration n'est prévenue qu'après le code")
     void profilsProfessionnels() throws Exception {
         String piece = java.util.Base64.getEncoder().encodeToString("piece".getBytes());
         String[] profils = {
                 "{\"name\":\"Kouadio Yao\",\"email\":\"%s\",\"password\":\"Pelle-Jaune-2026\",\"role\":\"SUPPLIER\",\"company\":\"%s\"}",
-                "{\"name\":\"Kouadio Yao\",\"email\":\"%s\",\"password\":\"Pelle-Jaune-2026\",\"role\":\"TECHNICAL\",\"company\":\"%s\"}",
                 "{\"name\":\"Kouadio Yao\",\"email\":\"%s\",\"phone\":\"PHONE\",\"password\":\"Pelle-Jaune-2026\",\"role\":\"CLIENT\","
                         + "\"clientType\":\"ENTREPRISE\",\"company\":\"%s\",\"rccm\":\"CI-ABJ-1\",\"dfe\":\"DFE-1\","
                         + "\"managerEmail\":\"dg@exemple.ci\",\"managerIdDocument\":{\"name\":\"cni.png\",\"type\":\"image/png\",\"contentBase64\":\"" + piece + "\"}}"
@@ -177,6 +176,17 @@ class AccountSignupHttpTest {
                     && c.json().contains("direction@voltaci.test") && c.json().contains(societe));
             phone = "07" + String.format("%08d", (long) (Math.random() * 100_000_000L));
         }
+    }
+
+    @Test
+    @DisplayName("Équipe technique : pas d'inscription en ligne, VOLTA crée ces comptes elle-même")
+    void techniqueRefuse() throws Exception {
+        String mail = "tech." + UUID.randomUUID().toString().substring(0, 8) + "@exemple.ci";
+        post("/api/auth/register", """
+                {"name":"Kouadio Yao","email":"%s","password":"Pelle-Jaune-2026","role":"TECHNICAL","company":"Bureau X"}
+                """.formatted(mail))
+                .andExpect(status().isBadRequest());
+        assertThat(users.findByEmailIgnoreCase(mail)).isEmpty();
     }
 
     @Test

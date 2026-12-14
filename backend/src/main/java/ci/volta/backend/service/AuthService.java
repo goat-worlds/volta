@@ -80,9 +80,12 @@ public class AuthService {
      * fournisseur et le client, et ce pouvoir ne peut pas s'obtenir en cochant
      * une case dans un formulaire public. Un administrateur est créé par
      * amorçage ou promu par un administrateur existant.
+     *
+     * TECHNICAL n'y figure plus non plus (décision du 14/12/2026) : les comptes
+     * de l'équipe technique sont créés par VOLTA elle-même, jamais en ligne.
      */
     private static final java.util.Set<String> SELF_ASSIGNABLE_ROLES =
-            java.util.Set.of("CLIENT", "SUPPLIER", "TECHNICAL");
+            java.util.Set.of("CLIENT", "SUPPLIER");
 
     /**
      * Les deux profils de client.
@@ -151,7 +154,7 @@ public class AuthService {
                 ? "CLIENT" : in.role().trim().toUpperCase();
         if (!SELF_ASSIGNABLE_ROLES.contains(requestedRole)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Rôle invalide. Choisissez client, fournisseur ou équipe technique.");
+                    "Rôle invalide. Choisissez client ou fournisseur.");
         }
 
         boolean estClient = "CLIENT".equals(requestedRole);
