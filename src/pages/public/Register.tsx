@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, BookmarkCheck, Mail, Phone, User, X } from 'lucide-react'
+import { ArrowRight, BookmarkCheck, Building2, Mail, Phone, Truck, User, X } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { HelpLine, PasswordField } from '../../components/auth/AuthKit'
 import { saveSignup } from '../../services/account'
@@ -14,8 +14,10 @@ import { saveSignup } from '../../services/account'
  * Le compte créé est un compte client particulier ; une fois le code saisi,
  * la personne est connectée et revient à sa demande.
  *
- * Les comptes fournisseur et technicien ne se créent plus ici (demande du
- * 14/12/2026) : VOLTA les ouvre depuis la console.
+ * Le compte fournisseur s'ouvre ici seulement quand on vient de « mettre un
+ * engin en location » (motif « fournisseur ») : la raison sociale s'ajoute et
+ * l'on arrive dans l'espace fournisseur. Les techniciens ne s'inscrivent pas :
+ * VOLTA crée leurs comptes elle-même (décision du 14/12/2026).
  */
 
 export default function Register() {
@@ -35,15 +37,18 @@ export default function Register() {
   const retour = etat?.from ?? null
   /** Venu de « Valider » : sa demande attend, on le lui dit. */
   const pourEnvoyer = etat?.motif === 'envoi'
+  /** Venu de « mettre un engin en location » : le compte ouvert est fournisseur. */
+  const fournisseur = etat?.motif === 'fournisseur'
 
   const [name, setName] = useState('')
+  const [company, setCompany] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   /** Le pop-up « demande gardée », sous le titre, à l’arrivée. */
-  const [popup, setPopup] = useState(pourEnvoyer)
+  const [popup, setPopup] = useState(pourEnvoyer || fournisseur)
 
   useEffect(() => {
     if (!popup) return
@@ -57,9 +62,11 @@ export default function Register() {
     setBusy(true)
     setError(null)
     try {
-      const pending = await register({
-        name, email, phone, password, role: 'CLIENT', clientType: 'PARTICULIER',
-      })
+      const pending = await register(
+        fournisseur
+          ? { name, email, phone, password, role: 'SUPPLIER', company }
+          : { name, email, phone, password, role: 'CLIENT', clientType: 'PARTICULIER' },
+      )
       // Le compte existe, fermé : il s'ouvre avec le code envoyé à l'adresse.
       // La page d'origine suit, pour y revenir une fois le code saisi.
       const flow = { flowId: pending.flowId, maskedEmail: pending.maskedEmail, retour }
@@ -99,7 +106,7 @@ export default function Register() {
       <div className="w-full max-w-lg rounded-2xl border border-papier-200 bg-white p-6 shadow-xl shadow-acier-900/5 sm:p-10">
         <span className="volta-eyebrow block text-btp-600">
           <span aria-hidden className="mr-2 inline-block h-4 w-1 rounded-sm bg-btp-500 align-middle" />
-          Créer un compte
+          {fournisseur ? 'Espace fournisseur' : 'Créer un compte'}
         </span>
         <h1 className="volta-display mt-2 text-3xl text-acier-900 sm:text-4xl">Rejoignez VOLTA</h1>
 
@@ -120,15 +127,16 @@ export default function Register() {
             </button>
             <div className="flex gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-amber-600 shadow-sm">
-                <BookmarkCheck size={18} aria-hidden />
+                {fournisseur ? <Truck size={18} aria-hidden /> : <BookmarkCheck size={18} aria-hidden />}
               </span>
               <div>
                 <p id="popup-garde-titre" className="text-sm font-bold text-acier-900">
-                  Votre demande est gardée
+                  {fournisseur ? 'Mettez votre engin en location' : 'Votre demande est gardée'}
                 </p>
                 <p id="popup-garde-texte" className="mt-0.5 text-sm leading-relaxed text-amber-900">
-                  Créez votre compte (ou connectez-vous) : vous reviendrez aussitôt à votre demande
-                  pour la valider.
+                  {fournisseur
+                    ? 'Créez votre compte fournisseur (ou connectez-vous) : vous arriverez directement dans votre espace pour ajouter votre engin.'
+                    : 'Créez votre compte (ou connectez-vous) : vous reviendrez aussitôt à votre demande pour la valider.'}
                 </p>
               </div>
             </div>
@@ -157,6 +165,26 @@ export default function Register() {
               />
             </div>
           </div>
+
+          {fournisseur && (
+            <div>
+              <label className={etiquette} htmlFor="inscription-structure">
+                Raison sociale <span className="text-btp-600">*</span>
+              </label>
+              <div className="relative">
+                <Building2 className={picto} aria-hidden />
+                <input
+                  id="inscription-structure"
+                  required
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  autoComplete="organization"
+                  placeholder="BTP CI SARL"
+                  className={champ}
+                />
+              </div>
+            </div>
+          )}
 
           <div>
             <label className={etiquette} htmlFor="inscription-email">

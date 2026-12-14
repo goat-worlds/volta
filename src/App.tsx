@@ -44,6 +44,7 @@ const ClientRentals = lazy(() => import('./pages/client/ClientRentals'))
 const ClientFavorites = lazy(() => import('./pages/client/ClientFavorites'))
 const ClientContract = lazy(() => import('./pages/client/ClientContract'))
 
+const ProposerEngin = lazy(() => import('./pages/public/ProposerEngin'))
 const SupplierDashboard = lazy(() => import('./pages/supplier/SupplierDashboard'))
 const SupplierEquipment = lazy(() => import('./pages/supplier/SupplierEquipment'))
 const SupplierEquipmentNew = lazy(() => import('./pages/supplier/SupplierEquipmentNew'))
@@ -120,7 +121,7 @@ export default function App() {
                 <Route path="/market" element={<Market />} />
                 <Route path="/market/demande" element={<JourneyPage intent="BUY_EQUIPMENT" />} />
                 <Route path="/market/:id" element={<MarketListing />} />
-                <Route path="/proposer-un-engin" element={<JourneyPage intent="OFFER_EQUIPMENT" />} />
+                <Route path="/proposer-un-engin" element={<ProposerEngin />} />
                 <Route path="/catalogue-entreprise" element={<JourneyPage intent="LIST_CATALOG" />} />
                 <Route path="/gold" element={<JourneyPage intent="BECOME_GOLD" />} />
                 <Route path="/accompagnement" element={<JourneyPage intent="GROW_SALES" />} />
