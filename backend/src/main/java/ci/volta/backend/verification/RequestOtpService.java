@@ -187,7 +187,7 @@ public class RequestOtpService {
             sentTo = "SMS " + PhoneNumbers.maskPhone(mobile.get());
         } else {
             brevo.sendEmail("request.otp", r.contactEmail, r.contactName,
-                    "Votre code de vérification VOLTA",
+                    "VOLTA | Votre code de vérification",
                     RequestEmails.otpHtml(r, code, minutes), RequestEmails.otpText(r, code, minutes));
             sentTo = "E-mail " + PhoneNumbers.maskEmail(r.contactEmail);
         }

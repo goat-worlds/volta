@@ -32,7 +32,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * échouait sur 1.0.9-pieces.
  */
 @SpringBootTest
+@org.springframework.test.context.TestPropertySource(properties = {
+        "volta.brevo.api-key=test-brevo-key",
+        "volta.brevo.sender-email=contact@voltaci.test"
+})
 class Audit1010HttpTest {
+
+    @Autowired ci.volta.backend.support.RecordingBrevoTransport brevo;
 
     @Autowired WebApplicationContext context;
     @Autowired UserRepository users;
@@ -59,6 +65,7 @@ class Audit1010HttpTest {
             u.phone = "";
             u.city = "";
             u.passwordHash = authService.encodePassword("secret123");
+            u.emailVerifiedAt = java.time.Instant.now();
             return users.save(u);
         });
         user.role = role;
@@ -173,10 +180,12 @@ class Audit1010HttpTest {
         @DisplayName("Une inscription fournisseur prévient l'administration")
         void inscriptionFournisseurSignalee() throws Exception {
             String societe = "Engins Audit " + UUID.randomUUID().toString().substring(0, 6);
-            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                       .content("{\"name\":\"Kouadio\",\"email\":\"" + UUID.randomUUID() + "@audit.test\","
-                               + "\"password\":\"secret123\",\"role\":\"SUPPLIER\",\"company\":\"" + societe + "\"}"))
-               .andExpect(status().isCreated());
+            String mail = UUID.randomUUID() + "@audit.test";
+            // Depuis la vérification par e-mail, l'alerte part quand le code est saisi.
+            ci.volta.backend.support.AccountFlows.registerAndVerify(mvc, brevo,
+                    "{\"name\":\"Kouadio\",\"email\":\"" + mail + "\","
+                            + "\"password\":\"secret123\",\"role\":\"SUPPLIER\",\"company\":\"" + societe + "\"}",
+                    mail, ci.volta.backend.support.AccountFlows.randomIp());
             assertThat(notifications.findAll()).anyMatch(n ->
                     "ADMIN".equals(n.role) && n.message.contains("Nouvelle inscription fournisseur : " + societe));
         }

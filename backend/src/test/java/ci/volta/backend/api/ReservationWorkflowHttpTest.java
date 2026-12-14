@@ -99,6 +99,7 @@ class ReservationWorkflowHttpTest {
             u.phone = "";
             u.city = "";
             u.passwordHash = authService.encodePassword("secret123");
+            u.emailVerifiedAt = java.time.Instant.now();
             return users.save(u);
         });
         user.role = role;

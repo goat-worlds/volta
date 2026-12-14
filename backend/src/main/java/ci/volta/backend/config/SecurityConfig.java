@@ -61,6 +61,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(authz -> authz
                 // --- Public ---
                 .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                // Parcours sans session : code d'inscription et mot de passe oublié.
+                .requestMatchers(HttpMethod.POST, "/api/auth/signup/status", "/api/auth/signup/resend",
+                                 "/api/auth/signup/verify").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/password/start", "/api/auth/password/email",
+                                 "/api/auth/password/resend", "/api/auth/password/verify",
+                                 "/api/auth/password/reset").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/equipment").permitAll()
                 // Photos d'engins : servies à quiconque consulte le catalogue,

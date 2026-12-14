@@ -53,6 +53,14 @@ public class MailService {
     private final String contracts;
     private final String general;
     private final String alertes;
+    /**
+     * Brevo est le transport de tous les e-mails ({@code VOLTA_MAIL_TRANSPORT=brevo},
+     * par défaut). Le SMTP reste en place, utilisable avec
+     * {@code VOLTA_MAIL_TRANSPORT=smtp}.
+     */
+    private final boolean viaBrevo;
+    private final ci.volta.backend.messaging.BrevoService brevo;
+    private final ci.volta.backend.messaging.AdminRecipients admins;
     private final java.util.concurrent.ExecutorService alertExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
 
@@ -64,7 +72,14 @@ public class MailService {
                        @Value("${volta.mail.ssl:false}") boolean ssl,
                        @Value("${volta.mail.contrats:volta@genieselect.com}") String contracts,
                        @Value("${volta.mail.general:info@genieselect.com}") String general,
-                       @Value("${volta.mail.alertes:}") String alertes) {
+                       @Value("${volta.mail.alertes:}") String alertes,
+                       @Value("${volta.mail.transport:brevo}") String transport,
+                       ci.volta.backend.messaging.BrevoService brevo,
+                       ci.volta.backend.messaging.AdminRecipients admins) {
+        this.brevo = brevo;
+        this.admins = admins;
+        this.viaBrevo = !"smtp".equalsIgnoreCase(transport == null ? "" : transport.trim());
+        log.info("Transport des e-mails : {}", viaBrevo ? "Brevo (API)" : "SMTP");
         this.contracts = contracts;
         this.general = general;
         this.alertes = alertes == null || alertes.isBlank() ? general : alertes.trim();
@@ -92,7 +107,7 @@ public class MailService {
     }
 
     public boolean isConfigured() {
-        return sender != null;
+        return viaBrevo ? brevo.emailEnabled() : sender != null;
     }
 
     /** L'adresse d'où partent les contrats. */
@@ -107,6 +122,27 @@ public class MailService {
 
     /** Un e-mail du service contrats, copie à ce même service pour archive. */
     public void sendContract(String to, String subject, String text, Attachment attachment) {
+        if (viaBrevo) {
+            if (!brevo.emailEnabled()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "L'envoi d'e-mails n'est pas encore configuré sur VOLTA. "
+                        + "Téléchargez le PDF, ou écrivez à " + contracts + ".");
+            }
+            List<ci.volta.backend.messaging.BrevoService.Attachment> files = attachment == null ? List.of()
+                    : List.of(new ci.volta.backend.messaging.BrevoService.Attachment(attachment.filename(), attachment.content()));
+            String html = ci.volta.backend.messaging.EmailLayout.Content.titled("Votre contrat VOLTA")
+                    .row("Document", attachment == null ? null : attachment.filename())
+                    .paragraph("Le contrat est joint à cet e-mail.")
+                    .button("Ouvrir mon espace", ci.volta.backend.messaging.EmailLayout.SITE + "/connexion")
+                    .html();
+            String sujet = subject.startsWith("VOLTA |") ? subject : "VOLTA | " + subject;
+            brevo.send(new ci.volta.backend.messaging.BrevoService.Email("contract.framework",
+                    List.of(ci.volta.backend.messaging.BrevoService.Recipient.of(to)), sujet, html, text, files));
+            // Copie à l'équipe, séparée : le client ne voit pas les adresses internes.
+            brevo.send(new ci.volta.backend.messaging.BrevoService.Email("contract.framework.admin",
+                    admins.recipients(), sujet + " (copie)", html, text, files));
+            return;
+        }
         send(contracts, List.of(to), List.of(contracts), subject, text, attachment);
     }
 
@@ -121,6 +157,16 @@ public class MailService {
      * (VOLTA_MAIL_ALERTES, à défaut l'adresse générale), jamais un client.
      */
     public void alertTeam(String subject, String text) {
+        if (viaBrevo) {
+            // Brevo envoie après le commit et n'échoue jamais vers l'appelant.
+            ci.volta.backend.messaging.EmailLayout.Content c =
+                    ci.volta.backend.messaging.EmailLayout.Content.titled(subject)
+                            .paragraph(text)
+                            .button("Ouvrir la console", ci.volta.backend.messaging.EmailLayout.SITE + "/admin");
+            brevo.send(new ci.volta.backend.messaging.BrevoService.Email("team.alert", admins.recipients(),
+                    "VOLTA | " + subject, c.html(), c.text(), List.of()));
+            return;
+        }
         if (sender == null || alertes == null || alertes.isBlank()) {
             return;
         }

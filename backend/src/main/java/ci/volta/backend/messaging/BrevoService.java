@@ -1,6 +1,7 @@
 package ci.volta.backend.messaging;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -73,21 +76,73 @@ public class BrevoService {
         return !apiKey.isEmpty() && !smsSender.isEmpty();
     }
 
+    /** Un destinataire : l'adresse, et le nom affiché s'il est connu. */
+    public record Recipient(String email, String name) {
+        public static Recipient of(String email) {
+            return new Recipient(email, null);
+        }
+    }
+
+    /** Une pièce jointe : Brevo la reçoit en base64 dans le corps JSON. */
+    public record Attachment(String name, byte[] content) {
+    }
+
+    /**
+     * Un e-mail complet. Tous les destinataires de {@code to} le reçoivent
+     * ensemble : réservé aux listes internes (l'équipe), jamais à des clients
+     * qui ne se connaissent pas.
+     */
+    public record Email(String template, List<Recipient> to, String subject, String html, String text,
+                        List<Attachment> attachments) {
+        public Email {
+            to = to == null ? List.of() : List.copyOf(to);
+            attachments = attachments == null ? List.of() : List.copyOf(attachments);
+        }
+    }
+
     public void sendEmail(String template, String toEmail, String toName, String subject, String html, String text) {
-        String masked = PhoneNumbers.maskEmail(toEmail);
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        send(new Email(template, List.of(new Recipient(toEmail, toName)), subject, html, text, List.of()));
+    }
+
+    /**
+     * Envoie un e-mail après le commit de la transaction en cours.
+     *
+     * Les adresses vides ou mal formées sont écartées sans bruit : un ancien
+     * compte sans e-mail ne doit pas faire échouer l'envoi à l'équipe.
+     */
+    public void send(Email email) {
+        List<Recipient> valid = email.to().stream()
+                .filter(r -> r != null && r.email() != null && r.email().trim().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
+                .toList();
+        if (valid.isEmpty()) {
+            return;
+        }
+        String masked = valid.stream().map(r -> PhoneNumbers.maskEmail(r.email())).reduce((a, b) -> a + ", " + b).orElse("");
         if (!emailEnabled()) {
-            log.info("Brevo e-mail [{}] mode test, non envoyé à {}", template, masked);
+            log.info("Brevo e-mail [{}] mode test, non envoyé à {}", email.template(), masked);
             return;
         }
         ObjectNode body = json.createObjectNode();
         body.putObject("sender").put("email", senderEmail).put("name", senderName);
-        ObjectNode to = body.putArray("to").addObject().put("email", toEmail.trim());
-        if (toName != null && !toName.isBlank()) to.put("name", toName.trim());
-        body.put("subject", subject);
-        body.put("htmlContent", html);
-        body.put("textContent", text);
-        body.putArray("tags").add(template);
-        dispatch("e-mail", template, masked, baseUrl + "/smtp/email", body.toString());
+        ArrayNode to = body.putArray("to");
+        for (Recipient r : valid) {
+            ObjectNode o = to.addObject().put("email", r.email().trim());
+            if (r.name() != null && !r.name().isBlank()) o.put("name", r.name().trim());
+        }
+        body.put("subject", email.subject());
+        body.put("htmlContent", email.html());
+        body.put("textContent", email.text());
+        if (!email.attachments().isEmpty()) {
+            ArrayNode files = body.putArray("attachment");
+            for (Attachment a : email.attachments()) {
+                files.addObject().put("name", a.name()).put("content", Base64.getEncoder().encodeToString(a.content()));
+            }
+        }
+        body.putArray("tags").add(email.template());
+        dispatch("e-mail", email.template(), masked, baseUrl + "/smtp/email", body.toString());
     }
 
     public void sendSms(String template, String e164, String content) {

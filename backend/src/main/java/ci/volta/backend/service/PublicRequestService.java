@@ -389,7 +389,7 @@ public class PublicRequestService {
         announce(r);
         if (brevo != null && r.contactEmail != null && r.contactEmail.contains("@")) {
             brevo.sendEmail("request.received", r.contactEmail, r.contactName,
-                    "VOLTA : demande " + r.reference + " enregistrée",
+                    "VOLTA | Demande " + r.reference + " reçue",
                     ci.volta.backend.verification.RequestEmails.receivedHtml(siteUrl, r),
                     ci.volta.backend.verification.RequestEmails.receivedText(siteUrl, r));
         }
@@ -1093,6 +1093,8 @@ public class PublicRequestService {
         account.phone = r.contactPhone;
         account.city = blank(r.contactCity) ? r.location : r.contactCity;
         account.passwordHash = authService.encodePassword(rawPassword);
+        // Compte ouvert par VOLTA à partir d'une candidature validée : tenu pour vérifié.
+        account.emailVerifiedAt = java.time.Instant.now();
         account = users.save(account);
 
         r.createdUserId = account.id;

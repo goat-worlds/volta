@@ -85,6 +85,7 @@ class SecurityRulesTest {
             u.phone = "";
             u.city = "";
             u.passwordHash = authService.encodePassword("secret123");
+            u.emailVerifiedAt = java.time.Instant.now();
             return users.save(u);
         });
         // Le rôle est réaffirmé : un compte réutilisé d'un test précédent doit

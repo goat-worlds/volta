@@ -363,6 +363,8 @@ public class VoltaService {
         u.company = input.company() == null ? "" : input.company().trim();
         u.city = input.city() == null ? "" : input.city().trim();
         u.passwordHash = authService.encodePassword(input.password());
+        // Créé par un administrateur : l'adresse est tenue pour vérifiée.
+        u.emailVerifiedAt = java.time.Instant.now();
         u = userRepository.save(u);
         audit.record("USER_CREATED", "USER", u.id, u.email, "Rôle : " + u.role);
         return view(u, true, true);

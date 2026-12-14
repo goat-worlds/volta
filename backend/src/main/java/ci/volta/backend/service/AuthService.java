@@ -24,7 +24,10 @@ import java.util.UUID;
 @Transactional
 public class AuthService {
 
-    public record AuthResult(String token, UserAccount user) {
+    public record AuthResult(String token, UserAccount user, boolean justVerified) {
+        public AuthResult(String token, UserAccount user) {
+            this(token, user, false);
+        }
     }
 
     private final UserRepository userRepository;
@@ -33,16 +36,37 @@ public class AuthService {
     private final PasswordEncoder encoder = new BCryptPasswordEncoder();
     private final ci.volta.backend.security.LoginThrottle throttle = new ci.volta.backend.security.LoginThrottle();
     private final long sessionDurationDays;
+    private final ci.volta.backend.account.AccountCodeService accountCodes;
+    private final ci.volta.backend.messaging.BrevoService brevo;
+    private final AuditService audit;
 
     public AuthService(
             UserRepository userRepository,
             SessionRepository sessionRepository,
             CompanyDocumentRepository companyDocuments,
-            @Value("${volta.session.duration-days:7}") long sessionDurationDays) {
+            @Value("${volta.session.duration-days:7}") long sessionDurationDays,
+            ci.volta.backend.account.AccountCodeService accountCodes,
+            ci.volta.backend.messaging.BrevoService brevo,
+            AuditService audit) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.companyDocuments = companyDocuments;
         this.sessionDurationDays = sessionDurationDays;
+        this.accountCodes = accountCodes;
+        this.brevo = brevo;
+        this.audit = audit;
+    }
+
+    /**
+     * Inscription enregistrée, en attente du code envoyé par e-mail : pas de
+     * session tant que l'adresse n'est pas confirmée.
+     */
+    public record SignupPending(String status, String flowId, String maskedEmail, long resendInSeconds,
+                                Instant expiresAt) {
+        static SignupPending of(ci.volta.backend.account.AccountCodeService.FlowView v) {
+            return new SignupPending("VERIFICATION_REQUIRED", v.flowId(), v.maskedEmail(), v.resendInSeconds(),
+                    v.expiresAt());
+        }
     }
 
     public String encodePassword(String rawPassword) {
@@ -97,13 +121,28 @@ public class AuthService {
     /** Taille maximale d'une pièce déposée à l'inscription. */
     private static final int MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
-    public AuthResult register(RegisterInput in) {
+    public SignupPending register(RegisterInput in) {
+        return register(in, null);
+    }
+
+    /**
+     * Crée le compte, NON vérifié et sans session, puis envoie le code de
+     * confirmation à l'adresse saisie (après le commit).
+     */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public SignupPending register(RegisterInput in, String ip) {
         String name = in == null ? null : in.name();
         String password = in == null ? null : in.password();
-        if (name == null || name.isBlank() || password == null || password.length() < 6) {
+        if (name == null || name.isBlank() || password == null || password.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Nom et mot de passe (6 caractères minimum) sont requis");
+                    "Nom et mot de passe sont requis");
         }
+        // L'adresse est obligatoire pour tous : c'est par elle qu'on confirme
+        // le compte, qu'on retrouve un mot de passe et qu'on envoie les contrats.
+        if (in.email() == null || in.email().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'adresse e-mail est requise");
+        }
+        ci.volta.backend.account.PasswordPolicy.require(password, name, in.email());
 
         // Un rôle absent vaut CLIENT : c'est le cas courant, et c'était le seul
         // comportement possible avant l'ouverture de l'inscription aux autres
@@ -211,6 +250,175 @@ public class AuthService {
         if (estEntreprise) {
             storeManagerId(user.id, in.managerIdDocument());
         }
+        audit.record("ACCOUNT_REGISTERED", "USER", user.id, user.role,
+                ci.volta.backend.account.EmailMask.mask(user.email));
+        java.util.List<ci.volta.backend.model.AccountCode> flow = accountCodes.lockFlow(
+                accountCodes.signupFlowFor(user, ip), ci.volta.backend.model.AccountCode.SIGNUP);
+        return SignupPending.of(accountCodes.send(flow, user, user.email, ip));
+    }
+
+    /** Compte non vérifié qui revient : le parcours de code, sans envoi automatique. */
+    private ci.volta.backend.account.AuthRefusal notVerified(UserAccount user, String ip) {
+        java.util.List<ci.volta.backend.model.AccountCode> flow = accountCodes.lockFlow(
+                accountCodes.signupFlowFor(user, ip), ci.volta.backend.model.AccountCode.SIGNUP);
+        ci.volta.backend.account.AccountCodeService.FlowView v = accountCodes.view(flow);
+        return new ci.volta.backend.account.AuthRefusal(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
+                "Confirmez votre adresse e-mail pour vous connecter.")
+                .with("flowId", v.flowId())
+                .with("maskedEmail", v.maskedEmail())
+                .with("resendInSeconds", v.resendInSeconds());
+    }
+
+    /** Renvoie un code d'inscription (60 s minimum entre deux envois). */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public SignupPending resendSignup(String flowId, String ip) {
+        java.util.List<ci.volta.backend.model.AccountCode> flow =
+                accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.SIGNUP);
+        UserAccount user = userRepository.findById(flow.get(0).userId).orElse(null);
+        if (user == null || user.emailVerifiedAt != null) {
+            throw new ci.volta.backend.account.AuthRefusal(HttpStatus.CONFLICT, "ALREADY_VERIFIED",
+                    "Cette adresse est déjà confirmée. Connectez-vous.");
+        }
+        return SignupPending.of(accountCodes.send(flow, user, user.email, ip));
+    }
+
+    /** L'état d'un parcours d'inscription (écran rechargé). */
+    @Transactional(readOnly = true)
+    public SignupPending signupStatus(String flowId) {
+        return SignupPending.of(accountCodes.view(
+                accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.SIGNUP)));
+    }
+
+    /** Le bon code : l'adresse est vérifiée et la session s'ouvre. */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public AuthResult verifySignup(String flowId, String code) {
+        java.util.List<ci.volta.backend.model.AccountCode> flow =
+                accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.SIGNUP);
+        UserAccount user = userRepository.findById(flow.get(0).userId).orElseThrow(() ->
+                new ci.volta.backend.account.AuthRefusal(HttpStatus.NOT_FOUND, "FLOW_NOT_FOUND",
+                        "Cette demande n'est plus valable. Recommencez depuis le début."));
+        accountCodes.verify(flow, code);
+        boolean first = user.emailVerifiedAt == null;
+        if (first) {
+            user.emailVerifiedAt = accountCodes.now();
+            user = userRepository.save(user);
+            audit.record("ACCOUNT_VERIFIED", "USER", user.id, user.role,
+                    ci.volta.backend.account.EmailMask.mask(user.email));
+            ci.volta.backend.messaging.EmailLayout.Content c = ci.volta.backend.account.AccountEmails.welcome(user);
+            brevo.send(new ci.volta.backend.messaging.BrevoService.Email("account.welcome",
+                    java.util.List.of(new ci.volta.backend.messaging.BrevoService.Recipient(user.email, user.name)),
+                    "VOLTA | Bienvenue", c.html(), c.text(), java.util.List.of()));
+        }
+        return new AuthResult(createSession(user.id).token, user, first);
+    }
+
+    // ------------------------------------------------------------------ mot de passe oublié
+
+    /** Étape 1 : l'identifiant ; la réponse est la même que le compte existe ou non. */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public ci.volta.backend.account.AccountCodeService.FlowView startPasswordReset(String identifiant, String ip) {
+        String saisie = identifiant == null ? "" : identifiant.trim();
+        if (saisie.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Saisissez votre e-mail ou votre téléphone.");
+        }
+        accountCodes.requireResetStartAllowed(ip);
+        boolean numero = PhoneKey.ressembleAUnNumero(saisie);
+        String cle = numero ? PhoneKey.of(saisie) : saisie.toLowerCase(java.util.Locale.ROOT);
+        if (cle == null) cle = saisie;
+        UserAccount user = (numero ? userRepository.findByPhoneKey(cle) : userRepository.findByEmailIgnoreCase(saisie))
+                .orElse(null);
+        boolean joignable = user != null && user.email != null && user.email.contains("@") && user.passwordHash != null;
+        String masque;
+        if (joignable) {
+            masque = ci.volta.backend.account.EmailMask.mask(user.email);
+        } else if (!numero && saisie.contains("@")) {
+            // Saisie d'une adresse inconnue : son propre masque, comme pour un vrai compte.
+            masque = ci.volta.backend.account.EmailMask.mask(saisie);
+        } else {
+            masque = accountCodes.decoyMask(cle);
+        }
+        ci.volta.backend.model.AccountCode row = accountCodes.open(ci.volta.backend.model.AccountCode.PASSWORD_RESET,
+                joignable ? user : null, accountCodes.identifierHash(cle), masque, ip);
+        audit.record("PASSWORD_RESET_STARTED", "USER", joignable ? user.id : "", "", masque);
+        return accountCodes.view(java.util.List.of(row));
+    }
+
+    /**
+     * Étape 2 : l'adresse complétée. Si elle est la bonne, le code part ;
+     * sinon rien ne part. La réponse est identique dans les deux cas.
+     */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public ci.volta.backend.account.AccountCodeService.FlowView confirmResetEmail(String flowId, String email, String ip) {
+        java.util.List<ci.volta.backend.model.AccountCode> flow =
+                accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.PASSWORD_RESET);
+        accountCodes.requireEmailAttemptsLeft(flow);
+        String saisie = email == null ? "" : email.trim();
+        UserAccount user = flow.get(0).userId == null ? null : userRepository.findById(flow.get(0).userId).orElse(null);
+        boolean match = user != null && user.email != null && !saisie.isEmpty()
+                && java.security.MessageDigest.isEqual(
+                        user.email.trim().toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        saisie.toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (match) {
+            accountCodes.markEmailConfirmed(flow);
+            return accountCodes.send(flow, user, user.email, ip);
+        }
+        accountCodes.countEmailMiss(flow);
+        return accountCodes.send(flow, null, null, ip);
+    }
+
+    /** Renvoi du code : seulement vers une adresse déjà confirmée, sinon simulé. */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public ci.volta.backend.account.AccountCodeService.FlowView resendReset(String flowId, String ip) {
+        java.util.List<ci.volta.backend.model.AccountCode> flow =
+                accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.PASSWORD_RESET);
+        UserAccount user = flow.get(0).userId == null ? null : userRepository.findById(flow.get(0).userId).orElse(null);
+        if (user != null && accountCodes.emailConfirmed(flow)) {
+            return accountCodes.send(flow, user, user.email, ip);
+        }
+        return accountCodes.send(flow, null, null, ip);
+    }
+
+    /** Étape 3 : le code ; rend un jeton à usage unique pour choisir le mot de passe. */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public String verifyResetCode(String flowId, String code) {
+        java.util.List<ci.volta.backend.model.AccountCode> flow =
+                accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.PASSWORD_RESET);
+        ci.volta.backend.model.AccountCode ok = accountCodes.verify(flow, code);
+        return accountCodes.issueResetToken(ok);
+    }
+
+    /**
+     * Étape 4 : le nouveau mot de passe. Les autres sessions sont coupées (leur
+     * expiration est ramenée à maintenant), une nouvelle s'ouvre, et le
+     * titulaire reçoit « Votre mot de passe a été modifié ».
+     */
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public AuthResult resetPassword(String resetToken, String newPassword, String userAgent) {
+        String userId = accountCodes.peekResetToken(resetToken);
+        UserAccount user = userRepository.findById(userId).orElseThrow(() ->
+                new ci.volta.backend.account.AuthRefusal(HttpStatus.GONE, "RESET_EXPIRED",
+                        "Cette demande a expiré. Recommencez depuis « Mot de passe oublié »."));
+        ci.volta.backend.account.PasswordPolicy.require(newPassword, user.name, user.email);
+        accountCodes.consumeResetToken(resetToken);
+        user.passwordHash = encoder.encode(newPassword);
+        // Le code reçu prouve aussi que l'adresse fonctionne.
+        if (user.emailVerifiedAt == null) user.emailVerifiedAt = accountCodes.now();
+        user = userRepository.save(user);
+        String now = accountCodes.now().toString();
+        int coupees = 0;
+        for (SessionToken s : sessionRepository.findByUserId(user.id)) {
+            s.expiresAt = now;
+            sessionRepository.save(s);
+            coupees++;
+        }
+        audit.record("PASSWORD_RESET_DONE", "USER", user.id, user.role, "sessions fermées : " + coupees);
+        ci.volta.backend.messaging.EmailLayout.Content c = ci.volta.backend.account.AccountEmails.passwordChanged(
+                user, accountCodes.now(), ci.volta.backend.account.AccountEmails.device(userAgent));
+        brevo.send(new ci.volta.backend.messaging.BrevoService.Email("account.password.changed",
+                java.util.List.of(new ci.volta.backend.messaging.BrevoService.Recipient(user.email, user.name)),
+                "VOLTA | Votre mot de passe a été modifié", c.html(), c.text(), java.util.List.of()));
+        throttle.succes(user.email == null ? "" : user.email.trim());
+        if (user.phoneKey != null) throttle.succes(user.phoneKey);
         return new AuthResult(createSession(user.id).token, user);
     }
 
@@ -267,6 +475,11 @@ public class AuthService {
      * faux : le faire dirait à qui essaie si un numéro est inscrit chez nous.
      */
     public AuthResult login(String identifiant, String password) {
+        return login(identifiant, password, null);
+    }
+
+    @Transactional(noRollbackFor = ci.volta.backend.account.AuthRefusal.class)
+    public AuthResult login(String identifiant, String password, String ip) {
         String saisie = identifiant == null ? "" : identifiant.trim();
         // Un numéro saisi « 07 00 00 00 00 » ou « +2250700000000 » est le même
         // compte : le compteur porte sur la clé normalisée.
@@ -288,6 +501,11 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiant ou mot de passe incorrect");
         }
         throttle.succes(cleThrottle);
+        // Le mot de passe est bon : on peut dire, à son seul titulaire, que
+        // l'adresse reste à confirmer — et lui proposer le code.
+        if (user.emailVerifiedAt == null) {
+            throw notVerified(user, ip);
+        }
         return new AuthResult(createSession(user.id).token, user);
     }
 

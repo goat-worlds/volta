@@ -1,7 +1,10 @@
 package ci.volta.backend.web;
 
 import ci.volta.backend.model.UserAccount;
+import ci.volta.backend.account.AccountCodeService;
 import ci.volta.backend.security.CurrentUser;
+import ci.volta.backend.security.PublicRateLimitFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import ci.volta.backend.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,24 +79,98 @@ public class AuthController {
                 + "Dossier à examiner dans la console d'administration.");
     }
 
+    /**
+     * Inscription : le compte est créé NON vérifié, sans session, et un code
+     * part à l'adresse saisie. La session s'ouvre à {@code /signup/verify}.
+     */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@RequestBody RegisterRequest body) {
-        AuthService.AuthResult result = authService.register(new AuthService.RegisterInput(
+    public AuthService.SignupPending register(@RequestBody RegisterRequest body, HttpServletRequest http) {
+        return authService.register(new AuthService.RegisterInput(
                 body.name(), body.email(), body.phone(), body.password(),
                 body.role(), body.company(), body.city(),
                 body.clientType(), body.rccm(), body.dfe(), body.managerEmail(),
-                body.managerIdDocument()));
-        signalerInscription(result.user());
+                body.managerIdDocument()), PublicRateLimitFilter.clientIp(http));
+    }
+
+    public record FlowRequest(String flowId) {
+    }
+
+    public record CodeRequest(String flowId, String code) {
+    }
+
+    @PostMapping("/signup/status")
+    public AuthService.SignupPending signupStatus(@RequestBody FlowRequest body) {
+        return authService.signupStatus(body.flowId());
+    }
+
+    @PostMapping("/signup/resend")
+    public AuthService.SignupPending resendSignup(@RequestBody FlowRequest body, HttpServletRequest http) {
+        return authService.resendSignup(body.flowId(), PublicRateLimitFilter.clientIp(http));
+    }
+
+    /**
+     * Le bon code : adresse vérifiée, session ouverte. À la première
+     * vérification, l'administration est prévenue des profils professionnels,
+     * comme le faisait l'inscription jusqu'ici.
+     */
+    @PostMapping("/signup/verify")
+    public AuthResponse verifySignup(@RequestBody CodeRequest body) {
+        AuthService.AuthResult result = authService.verifySignup(body.flowId(), body.code());
+        if (result.justVerified()) {
+            signalerInscription(result.user());
+        }
         return new AuthResponse(result.token(), result.user());
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@RequestBody LoginRequest body) {
+    public AuthResponse login(@RequestBody LoginRequest body, HttpServletRequest http) {
         // Le corps nomme encore le champ « email » : c'est le contrat déjà publié,
         // et les clients installés l'envoient sous ce nom. Il transporte
         // maintenant une adresse ou un numéro, et c'est le service qui tranche.
-        AuthService.AuthResult result = authService.login(body.email(), body.password());
+        AuthService.AuthResult result = authService.login(body.email(), body.password(),
+                PublicRateLimitFilter.clientIp(http));
+        return new AuthResponse(result.token(), result.user());
+    }
+
+    // ------------------------------------------------------------------ mot de passe oublié
+
+    public record ResetStartRequest(String identifier) {
+    }
+
+    public record ResetEmailRequest(String flowId, String email) {
+    }
+
+    public record ResetTokenResponse(String resetToken) {
+    }
+
+    public record ResetPasswordRequest(String resetToken, String password) {
+    }
+
+    @PostMapping("/password/start")
+    public AccountCodeService.FlowView startReset(@RequestBody ResetStartRequest body, HttpServletRequest http) {
+        return authService.startPasswordReset(body.identifier(), PublicRateLimitFilter.clientIp(http));
+    }
+
+    @PostMapping("/password/email")
+    public AccountCodeService.FlowView confirmResetEmail(@RequestBody ResetEmailRequest body, HttpServletRequest http) {
+        return authService.confirmResetEmail(body.flowId(), body.email(), PublicRateLimitFilter.clientIp(http));
+    }
+
+    @PostMapping("/password/resend")
+    public AccountCodeService.FlowView resendReset(@RequestBody FlowRequest body, HttpServletRequest http) {
+        return authService.resendReset(body.flowId(), PublicRateLimitFilter.clientIp(http));
+    }
+
+    @PostMapping("/password/verify")
+    public ResetTokenResponse verifyReset(@RequestBody CodeRequest body) {
+        return new ResetTokenResponse(authService.verifyResetCode(body.flowId(), body.code()));
+    }
+
+    @PostMapping("/password/reset")
+    public AuthResponse resetPassword(@RequestBody ResetPasswordRequest body, HttpServletRequest http) {
+        AuthService.AuthResult result = authService.resetPassword(body.resetToken(), body.password(),
+                http.getHeader("User-Agent"));
         return new AuthResponse(result.token(), result.user());
     }
 

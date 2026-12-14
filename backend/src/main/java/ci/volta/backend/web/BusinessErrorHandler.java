@@ -52,6 +52,12 @@ public class BusinessErrorHandler {
         if (e.getReason() != null && !e.getReason().isBlank()) {
             corps.put("message", e.getReason());
         }
+        // Refus d'un parcours de compte : un code stable que l'écran reconnaît,
+        // et ce qu'il lui faut pour proposer la suite (renvoi du code…).
+        if (e instanceof ci.volta.backend.account.AuthRefusal refus) {
+            corps.put("code", refus.code());
+            corps.putAll(refus.extras());
+        }
         return ResponseEntity.status(e.getStatusCode()).body(corps);
     }
 }

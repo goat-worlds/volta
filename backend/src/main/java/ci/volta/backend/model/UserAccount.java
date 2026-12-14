@@ -83,6 +83,18 @@ public class UserAccount {
     /** Quand l'administration a validé le dossier, et qui l'a fait. */
     public String contractValidatedAt;
     public String contractValidatedBy;
+    /**
+     * Quand le titulaire a prouvé qu'il reçoit les e-mails de cette adresse
+     * (code à 6 chiffres saisi sur VOLTA).
+     *
+     * Nul tant que l'inscription n'est pas confirmée : le compte existe mais
+     * n'ouvre pas de session. Objet (et non booléen primitif) : la colonne
+     * s'ajoute nullable aux comptes existants sous {@code ddl-auto=update},
+     * qui sont ensuite marqués vérifiés une fois pour toutes
+     * ({@link ci.volta.backend.account.LegacyAccountsVerifier}).
+     */
+    public java.time.Instant emailVerifiedAt;
+
     @JsonIgnore
     public String passwordHash;
 }

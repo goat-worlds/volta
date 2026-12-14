@@ -72,6 +72,8 @@ public class DataSeeder {
         u.email = email;
         u.phone = phone;
         u.city = city;
+        // Comptes posés par l'amorçage : adresse tenue pour vérifiée.
+        u.emailVerifiedAt = java.time.Instant.now();
         return u;
     }
 

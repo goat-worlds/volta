@@ -121,9 +121,14 @@ services:
       VOLTA_MAIL_ALERTES: ${VOLTA_MAIL_ALERTES:-}
       # Brevo (API) et vérification des demandes par code. Sans clé = mode test ;
       # VOLTA_OTP_ENABLED=false par défaut : le dépôt reste celui d'avant.
+      # Tous les e-mails passent par l'API Brevo (VOLTA_MAIL_TRANSPORT=smtp pour
+      # revenir à MailService/SMTP). La clé reste dans le .env, jamais ici.
+      VOLTA_MAIL_TRANSPORT: ${VOLTA_MAIL_TRANSPORT:-brevo}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
-      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
-      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-VOLTA}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-contact@voltaci.com}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-VOLTA by Génie Select}
+      # Équipe qui reçoit alertes, contrats et copies (virgules entre adresses).
+      ADMIN_NOTIFICATION_EMAILS: ${ADMIN_NOTIFICATION_EMAILS:-contact@voltaci.com}
       BREVO_SMS_SENDER: ${BREVO_SMS_SENDER:-}
       VOLTA_MAIL_FROM: ${VOLTA_MAIL_FROM:-}
       VOLTA_OTP_ENABLED: ${VOLTA_OTP_ENABLED:-false}
