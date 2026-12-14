@@ -103,13 +103,15 @@ public class PublicRequestService {
                             /** Le fournisseur à qui VOLTA a transmis, s'il y en a un. */
                             String supplierId,
                             /** Le prix proposé au client, s'il a été chiffré. */
-                            Long offerAmount) {
+                            Long offerAmount,
+                            /** Quand le client a passé commande ; nul sinon. */
+                            String orderedAt) {
         static AdminView of(PublicRequest r) {
             return new AdminView(r.id, r.reference, r.kind, r.intent, r.subject,
                     new ContactInput(r.contactName, r.contactCompany, r.contactPhone, r.contactEmail, r.contactCity),
                     r.location, r.status, r.priority, r.ownerId, r.payload, r.notes,
                     r.createdUserId, r.createdAt, r.updatedAt, r.meetingAt, r.meetingNote, r.orientation,
-                    r.supplierId, r.offerAmount);
+                    r.supplierId, r.offerAmount, r.orderedAt);
         }
     }
 
@@ -492,10 +494,12 @@ public class PublicRequestService {
                                 String location, String status, String createdAt, String updatedAt,
                                 /** Le prix proposé par VOLTA ou son fournisseur, s'il y en a un. */
                                 Long offerAmount,
-                                String trackingToken) {
+                                String trackingToken,
+                                /** Quand le client a passé commande ; nul sinon. */
+                                String orderedAt) {
         static MyRequestView of(PublicRequest r) {
             return new MyRequestView(r.id, r.reference, r.kind, r.intent, r.subject, r.location,
-                    r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken);
+                    r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken, r.orderedAt);
         }
     }
 
@@ -727,6 +731,53 @@ public class PublicRequestService {
             emails.requestDeclinedByClient(r, blank(motif) ? null : motif.trim());
         }
         return MyRequestView.of(r);
+    }
+
+    /**
+     * Le client passe commande, après avoir accepté la proposition.
+     *
+     * Accepter dit « ce prix me convient » ; commander dit « allez-y ». C'est
+     * la commande que l'équipe reçoit, avec son bon de commande en PDF, et
+     * c'est elle qui lance la prestation.
+     */
+    @Transactional
+    public MyRequestView order(String id) {
+        UserAccount me = currentUser.require();
+        PublicRequest r = load(id);
+        if (!appartientA(r, me)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette demande n'est pas la vôtre");
+        }
+        if (r.orderedAt != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande a déjà été passée");
+        }
+        if (!RequestWorkflow.VALIDATED.equals(r.status) && !RequestWorkflow.MATCHED.equals(r.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La commande se passe après avoir accepté la proposition");
+        }
+        r.orderedAt = Instant.now().toString();
+        trace(r, "Commande passée par le client");
+        r = requests.save(r);
+
+        notify(CurrentUser.ROLE_ADMIN, "Commande reçue — " + r.reference);
+        audit.record("REQUEST_ORDERED", "REQUEST", r.id, r.reference, "commande du client");
+        if (bookingContracts != null) bookingContracts.publicRequestOrdered(r.id);
+        return MyRequestView.of(r);
+    }
+
+    /** Le bon de commande, pour son client ou pour l'administration. */
+    @Transactional(readOnly = true)
+    public ci.volta.backend.contract.ContractService.Pdf orderForm(String id) {
+        UserAccount me = currentUser.require();
+        PublicRequest r = load(id);
+        boolean admin = currentUser.isAdmin();
+        if (!admin && !appartientA(r, me)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable");
+        }
+        if (r.orderedAt == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucune commande n'a été passée sur cette demande");
+        }
+        audit.record("ORDER_FORM_DOWNLOADED", "REQUEST", r.id, r.reference, admin ? "administration" : "client");
+        return bookingContracts.orderForm(r);
     }
 
     /**
@@ -1022,7 +1073,7 @@ public class PublicRequestService {
                 new ContactInput("Client VOLTA", "Client VOLTA", "", "", v.contact().city()),
                 v.location(), v.status(), v.priority(), null, v.payload(), "",
                 null, v.createdAt(), v.updatedAt(), null, null, null,
-                v.supplierId(), v.offerAmount());
+                v.supplierId(), v.offerAmount(), v.orderedAt());
     }
 
     /** Vrai si la demande est celle de ce compte — par le lien, le courriel ou le numéro. */

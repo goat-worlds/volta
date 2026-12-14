@@ -135,6 +135,68 @@ public class ContractService {
         afterCommit(BookingContract.PUBLIC_REQUEST, requestId, null, null);
     }
 
+    /** Le client vient de passer commande : bon de commande à l'équipe et au client, après le commit. */
+    public void publicRequestOrdered(String requestId) {
+        Runnable job = () -> {
+            try {
+                newTx.executeWithoutResult(s -> requests.findById(requestId).ifPresent(this::emailOrder));
+            } catch (RuntimeException e) {
+                log.warn("Bon de commande {} non envoyé : {}", requestId, e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : " " + e.getMessage()));
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    job.run();
+                }
+            });
+        } else {
+            job.run();
+        }
+    }
+
+    /** Le bon de commande d'une demande commandée, généré à la volée. */
+    public Pdf orderForm(PublicRequest r) {
+        return new Pdf("VOLTA-bon-de-commande-" + r.reference + ".pdf", BookingContractPdf.render(orderData(r)));
+    }
+
+    private ContractData orderData(PublicRequest r) {
+        ContractData d = fromRequest(r).data;
+        d.title = "Bon de commande";
+        d.reference = "BC-" + r.reference;
+        if (r.orderedAt != null) {
+            try {
+                d.issuedAt = Instant.parse(r.orderedAt);
+            } catch (RuntimeException ignored) {
+                // Date illisible : celle du jour.
+            }
+        }
+        List<ContractData.Line> lines = new java.util.ArrayList<>(d.details);
+        d.details.clear();
+        for (ContractData.Line l : lines) {
+            if (!"Statut".equals(l.label())) d.details.add(l);
+        }
+        d.detail("Commande passée le", r.orderedAt == null ? null : Formats.dayTime(r.orderedAt))
+         .detail("Statut", "Proposition acceptée, commande passée par le client");
+        return d;
+    }
+
+    private void emailOrder(PublicRequest r) {
+        if (r.orderedAt == null) return;
+        Built b = fromRequest(r);
+        ContractData d = orderData(r);
+        Pdf pdf = orderForm(r);
+        emails.send("order.public_request", "VOLTA | Commande " + r.reference + " reçue", b.contact,
+                "Suivre ma demande", b.clientUrl, b.consoleUrl, content -> {
+                    if (d.amount != null) content.price(Formats.money(d.amount), d.amountNote);
+                    for (ContractData.Line l : d.details) content.row(l.label(), l.value());
+                    content.row("Bon de commande", pdf.fileName() + " (joint)");
+                }, "Commande reçue", List.of(new TransactionEmails.File(pdf.fileName(), pdf.bytes())));
+        audit.record("ORDER_FORM_EMAILED", "REQUEST", r.id, r.reference, "client et équipe");
+    }
+
     /**
      * Une réservation vient d'être confirmée.
      *

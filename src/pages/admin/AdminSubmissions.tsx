@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import {
   CheckCircle2, Copy, Download, Hand, Inbox, KeyRound, Loader2, Paperclip,
   PlayCircle, Receipt, Send, XCircle,
@@ -215,9 +216,15 @@ export default function AdminSubmissions() {
                     {r.offerAmount != null && (
                       <div className="mt-1 text-xs font-bold text-btp-700">{fmtPrice(r.offerAmount)}</div>
                     )}
+                    {r.orderedAt && (
+                      <div className="mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                        Commande reçue
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex flex-wrap justify-end gap-1.5">
+                      <OrderFormLink requestId={r.id} reference={r.reference} orderedAt={r.orderedAt} />
                       <ContractLink contract={contracts.get(r.id)} />
                       <Button size="sm" onClick={() => setOpenId(r.id)}>
                         Ouvrir
@@ -420,7 +427,12 @@ function DecisionBox({
             réponse du client.
           </>
         )}
-        {accepte && 'Le client a accepté. La prestation peut démarrer.'}
+        {accepte && !request.orderedAt && 'Le client a accepté la proposition. On attend qu’il passe la commande.'}
+        {accepte && request.orderedAt && (
+          <>
+            <strong>Commande reçue</strong> le {fmtDay(request.orderedAt)}. La prestation peut démarrer.
+          </>
+        )}
         {enCours && 'La prestation est en cours.'}
       </p>
 
@@ -451,7 +463,10 @@ function DecisionBox({
             Proposer un prix
           </Button>
         )}
-        {accepte && (
+        {accepte && request.orderedAt && (
+          <OrderFormLink requestId={request.id} reference={request.reference} orderedAt={request.orderedAt} />
+        )}
+        {accepte && request.orderedAt && (
           <Button size="sm" tone="success" disabled={busy} onClick={() => void agir(() => startRequest(request.id))}>
             <PlayCircle size={14} />
             Démarrer la prestation

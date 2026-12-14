@@ -127,6 +127,25 @@ public class PublicRequestController {
                 body == null ? null : body.motif());
     }
 
+    /** Le client passe commande sur la proposition qu'il a acceptée. */
+    @PostMapping("/requests/{id}/order")
+    public PublicRequestService.MyRequestView order(@PathVariable String id) {
+        return service.order(id);
+    }
+
+    /** Le bon de commande en PDF : le client de la demande ou l'administration. */
+    @GetMapping("/requests/{id}/bon-de-commande")
+    public org.springframework.http.ResponseEntity<byte[]> orderForm(@PathVariable String id) {
+        ci.volta.backend.contract.ContractService.Pdf pdf = service.orderForm(id);
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment()
+                                .filename(pdf.fileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(pdf.bytes());
+    }
+
     /** Ce que le fournisseur connecté s'est vu transmettre. */
     @GetMapping("/supplier/requests")
     public List<PublicRequestService.AdminView> forSupplier() {

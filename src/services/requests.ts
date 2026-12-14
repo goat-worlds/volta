@@ -143,6 +143,8 @@ export interface AdminRequestView {
   supplierId?: string | null
   /** Le prix proposé au client, s'il a été chiffré. */
   offerAmount?: number | null
+  /** Quand le client a passé commande ; null tant qu'il ne l'a pas fait. */
+  orderedAt?: string | null
 }
 
 export interface AttachmentMeta {
@@ -211,7 +213,12 @@ export interface MyRequestView {
   offerAmount: number | null
   /** Ouvre la page de suivi public sans ressortir l'accusé de dépôt. */
   trackingToken: string
+  /** Quand le client a passé commande ; null tant qu'il ne l'a pas fait. */
+  orderedAt?: string | null
 }
+
+/** Après avoir accepté, le client passe la commande : VOLTA la reçoit avec son bon de commande. */
+export const orderRequest = (id: string) => apiPost<MyRequestView>(`/requests/${id}/order`)
 
 /** Le client accepte ou refuse la proposition qu'on lui a faite. */
 export const respondToRequest = (id: string, accepted: boolean, motif?: string) =>

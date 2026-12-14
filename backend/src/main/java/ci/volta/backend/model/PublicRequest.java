@@ -170,6 +170,13 @@ public class PublicRequest {
      */
     public String rentalRequestId;
 
+    /**
+     * Quand le client a passé commande, après avoir accepté la proposition.
+     * Nul tant qu'il ne l'a pas fait : accepter ne suffit pas, la commande est
+     * un second geste, celui qui déclenche le bon de commande.
+     */
+    public String orderedAt;
+
     public String createdAt;
     public String updatedAt;
 }

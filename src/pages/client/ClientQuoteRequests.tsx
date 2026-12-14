@@ -6,7 +6,8 @@ import { quoteRequestsClient, quotesClient, type Quote, type QuoteRequest } from
 import { Card, CopyRef, EmptyState, PageTitle, QuoteStatusBadge, displayQuoteRequestStatus, fmtDay, fmtPrice } from '../../components/ui'
 import ContractLink, { useContracts } from '../../components/contrat/ContractLink'
 import { useToast } from '../../components/feedback/Toaster'
-import { respondToRequest, type MyRequestView } from '../../services/requests'
+import { orderRequest, respondToRequest, type MyRequestView } from '../../services/requests'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { IntentId } from '../../types/domain'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
@@ -109,6 +110,24 @@ export default function ClientQuoteRequests() {
    * rouvre. Refusée, la demande reste affichée, clôturée, avec le prix qu'on
    * lui avait proposé — elle n'est pas retirée de l'espace.
    */
+  /** Second geste après l'acceptation : la commande, que VOLTA reçoit avec son bon de commande. */
+  const commander = async (d: MyRequestView) => {
+    const ok = window.confirm(
+      `Passer la commande ${d.reference}${d.offerAmount != null ? ` pour ${fmtPrice(d.offerAmount)}` : ''} ?\n\nVOLTA la reçoit aussitôt avec votre bon de commande.`,
+    )
+    if (!ok) return
+    setRepondant(d.id)
+    try {
+      const maj = await orderRequest(d.id)
+      patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
+      toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Le bon de commande est téléchargeable.`)
+    } catch (e) {
+      toast.fromError(e)
+    } finally {
+      setRepondant(null)
+    }
+  }
+
   const repondre = async (d: MyRequestView, accepted: boolean) => {
     let motif = ''
     if (!accepted) {
@@ -125,7 +144,7 @@ Indiquez brièvement pourquoi (facultatif).`,
       const maj = await respondToRequest(d.id, accepted, motif)
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
       if (accepted) {
-        toast.success('Proposition acceptée', `${d.reference} — VOLTA prépare la suite.`)
+        toast.success('Proposition acceptée', `${d.reference} — il ne reste plus qu’à passer la commande.`)
       } else {
         toast.info('Proposition refusée', `${d.reference} a été clôturée.`)
       }
@@ -230,6 +249,22 @@ Indiquez brièvement pourquoi (facultatif).`,
                         </button>
                       </>
                     )}
+                    {(d.status === 'VALIDATED' || d.status === 'MATCHED') && !d.orderedAt && (
+                      <button
+                        type="button"
+                        disabled={repondant === d.id}
+                        onClick={() => void commander(d)}
+                        className="rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600 disabled:opacity-50"
+                      >
+                        {repondant === d.id ? 'Envoi…' : 'Passer la commande'}
+                      </button>
+                    )}
+                    {d.orderedAt && (
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                        Commande passée le {fmtDay(d.orderedAt)}
+                      </span>
+                    )}
+                    <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />
                     <ContractLink contract={contracts.get(d.id)} />
                     <LinkButton
                       to={`/suivi?ref=${encodeURIComponent(d.reference)}&token=${encodeURIComponent(d.trackingToken)}`}
