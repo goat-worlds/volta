@@ -94,7 +94,8 @@ function renderField(
 function missingMessage(field: FieldDef): string {
   const label = field.label.toLowerCase()
   if (field.kind === 'file') return `Joignez ${label} : c’est la pièce sur laquelle on vous lira.`
-  if (field.kind === 'select' || field.kind === 'tags') return `Choisissez ${label}.`
+  if (field.kind === 'tags') return `Choisissez au moins une option (${label}).`
+  if (field.kind === 'select') return `Choisissez une option : ${label}.`
   if (field.kind === 'date') return `Indiquez ${label}, même approximative.`
   return `Il nous faut ${label} pour traiter votre demande.`
 }

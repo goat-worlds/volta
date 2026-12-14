@@ -44,6 +44,15 @@ export const TELEPHONE = {
   lien: 'tel:+2250500991313',
 }
 
+/**
+ * L'adresse professionnelle de VOLTA, celle qui répond (boîte Zoho) et qui
+ * envoie les e-mails du site (Brevo). Affichée partout à côté du téléphone.
+ */
+export const EMAIL_PRO = {
+  affiche: 'contact@voltaci.com',
+  lien: 'mailto:contact@voltaci.com',
+}
+
 export const PRIMARY_LINKS: SiteLink[] = [
   // L'ordre est celui de la maquette : Volta Market avant le catalogue.
   { to: '/market', label: 'VOLTA Market', description: 'Engins à vendre, vérifiés avant la mise en vente', icon: ShoppingCart },

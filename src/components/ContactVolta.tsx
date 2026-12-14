@@ -1,5 +1,5 @@
-import { Phone } from 'lucide-react'
-import { TELEPHONE } from '../lib/siteNav'
+import { Mail, Phone } from 'lucide-react'
+import { EMAIL_PRO, TELEPHONE } from '../lib/siteNav'
 
 /**
  * Le seul contact qu'un écran donne : VOLTA, et la référence à citer.
@@ -32,6 +32,13 @@ export default function ContactVolta({
       ) : (
         <span>en citant votre référence.</span>
       )}
+      <span className="inline-flex items-center gap-1.5">
+        <Mail size={13} className="shrink-0 text-btp-600" aria-hidden />
+        ou écrivez à
+        <a href={EMAIL_PRO.lien} className="font-semibold text-acier-900 hover:text-btp-700 hover:underline">
+          {EMAIL_PRO.affiche}
+        </a>
+      </span>
     </p>
   )
 }

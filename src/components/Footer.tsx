@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { analyticsEnabled, resetConsent } from '../lib/analytics'
 import { Mail, MapPin, Phone, Smartphone } from 'lucide-react'
-import { TELEPHONE } from '../lib/siteNav'
+import { EMAIL_PRO, TELEPHONE } from '../lib/siteNav'
 import InstallAppButton from './site/InstallAppButton'
 import Logo from './Logo'
 
@@ -104,8 +104,8 @@ export default function Footer() {
             <ul className="mt-5 space-y-2 text-sm text-acier-200">
               <li className="flex items-center gap-2">
                 <Mail size={14} className="shrink-0 text-btp-400" aria-hidden />
-                <a href="mailto:support@volta.ci" className="hover:text-white">
-                  support@volta.ci
+                <a href={EMAIL_PRO.lien} className="font-semibold text-white hover:text-btp-300">
+                  {EMAIL_PRO.affiche}
                 </a>
               </li>
               <li className="flex items-center gap-2">

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
-import { Button, Card, EmptyState, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
+import { Button, Card, EmptyState, Modal, PageTitle, StatCard, fmtDay, fmtPrice } from '../../components/ui'
 import { useStore } from '../../store/StoreContext'
 import { parcoursPour } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
@@ -74,7 +74,11 @@ function payloadEntries(request: AdminRequestView): [string, string][] {
     .filter(([key]) => !key.startsWith('contact'))
     .filter(([key]) => labelOf.get(key)?.kind !== 'file')
     .filter(([, value]) => value)
-    .map(([key, value]) => [labelOf.get(key)?.label ?? key, value.replaceAll(';', ', ')])
+    .map(([key, value]) => [
+      labelOf.get(key)?.label ?? key,
+      // Une date du formulaire se lit en clair : « lun. 21 déc. 2026 ».
+      labelOf.get(key)?.kind === 'date' ? fmtDay(value) : value.replaceAll(';', ', '),
+    ])
 }
 
 function FilterChip({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
@@ -203,7 +207,7 @@ export default function AdminSubmissions() {
                   <td className="max-w-[16rem] px-4 py-3 text-slate-700">{r.subject}</td>
                   <td className="px-4 py-3">
                     <div>{r.contact.name}</div>
-                    <div className="text-xs text-slate-400">{r.contact.phone}</div>
+                    <div className="whitespace-nowrap text-xs text-slate-400">{r.contact.phone}</div>
                   </td>
                   <td className="px-4 py-3 text-xs">{PRIORITY_LABELS[r.priority]}</td>
                   <td className="px-4 py-3">

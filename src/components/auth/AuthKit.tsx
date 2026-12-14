@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, Eye, EyeOff, Lock, Phone } from 'lucide-react'
+import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, Phone } from 'lucide-react'
+import { EMAIL_PRO } from '../../lib/siteNav'
 import Logo from '../Logo'
 
 /**
@@ -56,9 +57,14 @@ export function HelpLine() {
       <Link to="/" className="inline-flex items-center gap-1.5 hover:text-acier-900">
         <ArrowLeft size={14} aria-hidden /> Retour à l’accueil
       </Link>
-      <a href={PHONE_HREF} className="inline-flex items-center gap-1.5 hover:text-acier-900">
-        <Phone size={14} aria-hidden /> Besoin d’aide ? <span className="font-semibold">{PHONE}</span>
-      </a>
+      <span className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <a href={PHONE_HREF} className="inline-flex items-center gap-1.5 hover:text-acier-900">
+          <Phone size={14} aria-hidden /> Besoin d’aide ? <span className="font-semibold">{PHONE}</span>
+        </a>
+        <a href={EMAIL_PRO.lien} className="inline-flex items-center gap-1.5 font-semibold hover:text-acier-900">
+          <Mail size={14} aria-hidden /> {EMAIL_PRO.affiche}
+        </a>
+      </span>
     </div>
   )
 }

@@ -18,6 +18,8 @@ import java.util.List;
 public final class EmailLayout {
 
     public static final String SITE = "https://www.voltaci.com";
+    /** Adresse professionnelle, affichée dans le pied de chaque e-mail. */
+    public static final String EMAIL = "contact@voltaci.com";
     public static final String PHONE = "05 00 98 13 13";
     public static final String LOGO_URL = SITE + "/images/logo-volta-pdf.jpg";
 
@@ -186,6 +188,7 @@ public final class EmailLayout {
         h.append("<tr><td style=\"padding:20px 24px 20px 24px;\"><p style=\"margin:0;padding-top:12px;border-top:1px solid ").append(BORDER)
          .append(";font-size:12px;color:").append(MUTED).append(";\">")
          .append("<a href=\"tel:+2250500981313\" style=\"color:").append(MUTED).append(";text-decoration:none;\">").append(PHONE).append("</a>")
+         .append(" &middot; <a href=\"mailto:").append(EMAIL).append("\" style=\"color:").append(NAVY).append(";font-weight:bold;text-decoration:none;\">").append(EMAIL).append("</a>")
          .append(" &middot; <a href=\"").append(SITE).append("\" style=\"color:").append(MUTED).append(";text-decoration:none;\">voltaci.com</a>")
          .append("</p></td></tr>");
         h.append("</table></td></tr></table></body></html>");
@@ -211,7 +214,7 @@ public final class EmailLayout {
         if (c.paragraph != null) t.append('\n').append(c.paragraph).append('\n');
         if (c.ctaUrl != null) t.append('\n').append(c.ctaLabel).append(" : ").append(c.ctaUrl).append('\n');
         if (c.notice != null) t.append('\n').append(c.notice).append('\n');
-        t.append("\n--\n").append(PHONE).append(" · voltaci.com\n");
+        t.append("\n--\n").append(PHONE).append(" · ").append(EMAIL).append(" · voltaci.com\n");
         return t.toString();
     }
 }
