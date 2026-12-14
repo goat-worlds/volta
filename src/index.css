@@ -196,3 +196,11 @@ body {
     transition: none;
   }
 }
+
+/* Pop-up « demande gardée » de l'inscription : descend du haut. */
+@keyframes volta-popup-in {
+  from { opacity: 0; transform: translateY(-16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.volta-popup-in { animation: volta-popup-in 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .volta-popup-in { animation: none; } }

@@ -273,14 +273,14 @@ export const FALLBACK_INTENT_ICON = ClipboardList
  * ne se deduit d'aucun champ.
  */
 export const PARCOURS_ACCUEIL: IntentId[] = [
-  // Ordre demandé le 14/12/2026 : la flotte et le projet de construction
-  // ouvrent la grille, louer et mettre en location la ferment.
+  // Ordre demandé le 14/12/2026 : flotte, projet de construction, louer,
+  // mettre en location ; technicien et formation ferment la grille.
   'FLEET_NEED',
   'BUILD_BASE_LIFE',
-  'FIND_TECHNICIAN',
-  'TRAIN_TEAM',
-  'BUY_PARTS',
-  'MAINTAIN_EQUIPMENT',
   'RENT_EQUIPMENT',
   'BUY_EQUIPMENT',
+  'BUY_PARTS',
+  'MAINTAIN_EQUIPMENT',
+  'FIND_TECHNICIAN',
+  'TRAIN_TEAM',
 ]

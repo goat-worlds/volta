@@ -625,16 +625,7 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
       {isLast && exigeCompte && !currentUser && (
         <p className="mt-4 text-sm text-papier-700">
           Un compte VOLTA est demandé pour envoyer. Votre saisie est gardée : après
-          l’inscription (ou la{' '}
-          <Link
-            to="/connexion"
-            state={{ from: pathname + search }}
-            onClick={() => garderBrouillon<BrouillonParcours>(journey.intent, pathname + search, { values, stepIndex })}
-            className="font-semibold text-btp-700 underline underline-offset-2"
-          >
-            connexion
-          </Link>
-          ), vous revenez ici pour l’envoyer.
+          l’inscription (ou la connexion), vous revenez ici pour l’envoyer.
         </p>
       )}
 
