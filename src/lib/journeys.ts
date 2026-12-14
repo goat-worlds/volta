@@ -1311,7 +1311,7 @@ const FORMATION: Journey = {
  *
  * <h2>Pourquoi ce parcours n'existait pas</h2>
  *
- * La carte « Je veux faire la maintenance de mon engin » ouvrait le formulaire
+ * La carte « Faire la maintenance de mon engin » ouvrait le formulaire
  * de recherche de technicien. On y demandait un métier, une spécialité et une
  * date — sans jamais demander de quelle machine il s'agissait. L'équipe
  * recevait « Mécanicien engins — Abidjan » et devait téléphoner pour apprendre
@@ -1335,7 +1335,7 @@ const FORMATION: Journey = {
 const MAINTENANCE: Journey = {
   intent: 'MAINTAIN_EQUIPMENT',
   kind: 'TECHNICIAN',
-  title: 'Je veux faire la maintenance de mon engin',
+  title: 'Faire la maintenance de mon engin',
   subtitle:
     'Entretien courant, panne ou révision. Dites-nous quelle machine et ce qu’elle a : ' +
     'un technicien intervient sur place.',
