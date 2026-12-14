@@ -5,11 +5,8 @@ import {
   Building2,
   Check,
   CalendarCheck,
-  Eye,
-  EyeOff,
   FileText,
   HardHat,
-  Lock,
   Mail,
   MapPin,
   Phone,
@@ -19,9 +16,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
-import { HOME_BY_ROLE } from '../../components/RequireRole'
-import { estRetourPublic, retourApresConnexion } from '../../lib/brouillon'
 import type { ClientType, Role } from '../../store/types'
+import { HelpLine, PasswordField, StepIndicator } from '../../components/auth/AuthKit'
+import { saveSignup } from '../../services/account'
 
 /**
  * Création de compte.
@@ -76,7 +73,7 @@ const TYPES_CLIENT: { value: ClientType; label: string; pitch: string }[] = [
   {
     value: 'PARTICULIER',
     label: 'À titre personnel',
-    pitch: 'Votre nom et votre numéro suffisent.',
+    pitch: 'Votre nom, votre numéro et votre e-mail suffisent.',
   },
   {
     value: 'ENTREPRISE',
@@ -98,12 +95,6 @@ const PROMESSES: { icon: LucideIcon; texte: string }[] = [
  * Annoncées d'avance et cochées au fur et à mesure, elles évitent le refus
  * après envoi — le moment où l'on a déjà tout rempli et où l'on recommence.
  */
-const EXIGENCES: { texte: string; verifie: (v: string) => boolean }[] = [
-  { texte: 'Au moins 8 caractères', verifie: (v) => v.length >= 8 },
-  { texte: '1 lettre majuscule', verifie: (v) => /[A-ZÀ-Þ]/.test(v) },
-  { texte: '1 chiffre', verifie: (v) => /\d/.test(v) },
-  { texte: '1 caractère spécial', verifie: (v) => /[^\w\s]/.test(v) },
-]
 
 export default function Register() {
   const { register } = useStore()
@@ -136,7 +127,6 @@ export default function Register() {
   const [phone, setPhone] = useState('')
   const [city, setCity] = useState('')
   const [password, setPassword] = useState('')
-  const [motDePasseVisible, setMotDePasseVisible] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -196,7 +186,7 @@ export default function Register() {
     setBusy(true)
     setError(null)
     try {
-      const user = await register(
+      const pending = await register(
         estEntreprise
           ? {
               name, email, phone, password, role, company, city,
@@ -204,16 +194,14 @@ export default function Register() {
               managerIdDocument: piece ?? undefined,
             }
           : estClient
-            ? { name, phone, password, role, clientType: 'PARTICULIER' }
+            ? { name, email, phone, password, role, clientType: 'PARTICULIER' }
             : { name, email, phone, password, role, company, city },
       )
-      const home = HOME_BY_ROLE[user.role] ?? '/'
-      navigate(
-        retour && (estRetourPublic(retour) || retour.startsWith(home))
-          ? retour
-          : (retourApresConnexion() ?? home),
-        { replace: true },
-      )
+      // Le compte existe, fermé : il s'ouvre avec le code envoyé à l'adresse.
+      // La page d'origine suit, pour y revenir une fois le code saisi.
+      const flow = { flowId: pending.flowId, maskedEmail: pending.maskedEmail, retour }
+      saveSignup(flow)
+      navigate('/inscription/code', { state: { flow } })
     } catch (err) {
       /*
        * Le serveur dit pourquoi ; l'écran le disait à sa place.
@@ -296,7 +284,10 @@ export default function Register() {
       {/* Colonne de droite : le formulaire. */}
       <div className="flex items-center justify-center bg-papier-50 px-4 py-10 sm:px-8">
         <div className="w-full max-w-xl rounded-2xl border border-papier-200 bg-white p-6 shadow-sm sm:p-9">
-          <span className="volta-eyebrow text-btp-600">Créer un compte</span>
+          <div className="flex justify-center sm:justify-start">
+            <StepIndicator labels={['Compte', 'Code', 'Terminé']} current={0} />
+          </div>
+          <span className="volta-eyebrow mt-4 block text-btp-600">Créer un compte</span>
           <h1 className="volta-display mt-2 text-3xl text-acier-900 sm:text-4xl">
             Rejoignez VOLTA
           </h1>
@@ -452,11 +443,11 @@ export default function Register() {
                 </div>
               )}
 
-              <div className={besoinStructure ? 'grid gap-4 sm:grid-cols-2' : ''}>
-                {besoinStructure && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(
                   <div>
                     <label className={etiquette} htmlFor="inscription-email">
-                      Email professionnel <span className="text-btp-600">*</span>
+                      {besoinStructure ? 'E-mail professionnel' : 'E-mail'} <span className="text-btp-600">*</span>
                     </label>
                     <div className="relative">
                       <Mail className={picto} aria-hidden />
@@ -466,10 +457,15 @@ export default function Register() {
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="vous@entreprise.ci"
+                        autoComplete="email"
+                        placeholder={besoinStructure ? 'vous@entreprise.ci' : 'vous@exemple.ci'}
+                        aria-describedby="inscription-email-aide"
                         className={champ}
                       />
                     </div>
+                    <p id="inscription-email-aide" className="mt-1.5 text-xs text-papier-600">
+                      Un code de confirmation y sera envoyé.
+                    </p>
                   </div>
                 )}
 
@@ -495,7 +491,7 @@ export default function Register() {
                       employer. */}
                   {estClient && !estEntreprise && (
                     <p className="mt-1.5 text-xs text-papier-600">
-                      C’est avec ce numéro que vous vous connecterez.
+                      Vous vous connecterez avec ce numéro ou votre e-mail.
                     </p>
                   )}
                 </div>
@@ -620,56 +616,15 @@ export default function Register() {
                 </div>
               )}
 
-              <div>
-                <label className={etiquette} htmlFor="inscription-motdepasse">
-                  Mot de passe <span className="text-btp-600">*</span>
-                </label>
-                <div className="relative">
-                  <Lock className={picto} aria-hidden />
-                  <input
-                    id="inscription-motdepasse"
-                    type={motDePasseVisible ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className={`${champ} pr-10`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setMotDePasseVisible((v) => !v)}
-                    aria-label={motDePasseVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-papier-400 transition hover:text-acier-700"
-                  >
-                    {motDePasseVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-
-                <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
-                  {EXIGENCES.map((e) => {
-                    const ok = e.verifie(password)
-                    return (
-                      <li
-                        key={e.texte}
-                        className={`inline-flex items-center gap-1.5 text-xs ${
-                          ok ? 'text-emerald-600' : 'text-papier-500'
-                        }`}
-                      >
-                        <span
-                          aria-hidden
-                          className={`grid size-3.5 place-items-center rounded-full ${
-                            ok ? 'bg-emerald-500 text-white' : 'bg-papier-200 text-transparent'
-                          }`}
-                        >
-                          <Check size={9} strokeWidth={3.5} />
-                        </span>
-                        {e.texte}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
+              <PasswordField
+                id="inscription-motdepasse"
+                label="Mot de passe *"
+                value={password}
+                onChange={setPassword}
+                autoComplete="new-password"
+                gauge
+                avoid={[name, email]}
+              />
             </div>
 
             {error && (
@@ -700,6 +655,9 @@ export default function Register() {
               Se connecter
             </Link>
           </p>
+          <div className="mt-6 border-t border-papier-200 pt-1">
+            <HelpLine />
+          </div>
         </div>
       </div>
     </div>

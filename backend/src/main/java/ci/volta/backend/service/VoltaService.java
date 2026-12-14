@@ -1211,6 +1211,12 @@ public class VoltaService {
      * équipement publié peut être demandé — le catalogue ne montre que ceux-là,
      * et une demande sur un engin non vérifié contournerait la promesse VOLTA.
      */
+    /** E-mails de suivi au client et à l'équipe, contrat PDF des réservations confirmées. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.messaging.TransactionEmails transactionEmails;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.contract.ContractService bookingContracts;
+
     public RentalRequest createRentalRequest(RentalRequest request) {
         UserAccount me = currentUser.require();
         if (request.equipmentId == null || request.equipmentId.isBlank()) {
@@ -1253,6 +1259,7 @@ public class VoltaService {
                 "equipmentId", eq.id,
                 "equipmentName", eq.name,
                 "clientName", request.clientName == null ? "" : request.clientName));
+        if (transactionEmails != null) transactionEmails.rentalReceived(request, eq, me);
         return request;
     }
 
@@ -1658,6 +1665,11 @@ public class VoltaService {
                 "quoteId", quoteId,
                 "equipmentId", eq.id,
                 "rentalRequestId", rental.id));
+        // Réservation née confirmée : contrat au prix du devis accepté.
+        if (bookingContracts != null) {
+            bookingContracts.rentalConfirmed(rental.id, quote.price,
+                    "Devis " + (quote.reference == null ? "" : quote.reference + " ") + "accepté");
+        }
         return quote;
     }
 

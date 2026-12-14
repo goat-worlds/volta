@@ -25,13 +25,25 @@ export class ApiError extends Error {
   readonly status: number
   readonly path: string
   readonly method: string
+  /** Code métier du refus (« EMAIL_NOT_VERIFIED », « CODE_INVALID »…), s'il y en a un. */
+  readonly code: string | null
+  /** Le reste du corps d'erreur : compte à rebours, essais restants, identifiant de parcours. */
+  readonly data: Record<string, unknown>
 
-  constructor(status: number, message: string, method: string, path: string) {
+  constructor(
+    status: number,
+    message: string,
+    method: string,
+    path: string,
+    data: Record<string, unknown> = {},
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.method = method
     this.path = path
+    this.data = data
+    this.code = typeof data.code === 'string' ? data.code : null
   }
 }
 
@@ -74,17 +86,17 @@ function emit(name: string) {
 }
 
 /** Le corps d'une réponse refusée : le message du serveur, et s'il était bien en JSON. */
-async function readErrorBody(res: Response): Promise<{ message: string | null; json: boolean }> {
+async function readErrorBody(
+  res: Response,
+): Promise<{ message: string | null; json: boolean; data: Record<string, unknown> }> {
   try {
     const text = await res.text()
-    if (!text) return { message: null, json: false }
-    const body = JSON.parse(text) as { message?: unknown }
-    return {
-      message: typeof body.message === 'string' && body.message.trim() ? body.message : null,
-      json: true,
-    }
+    if (!text) return { message: null, json: false, data: {} }
+    const body = JSON.parse(text) as Record<string, unknown>
+    const message = body && typeof body.message === 'string' && body.message.trim() ? body.message : null
+    return { message, json: true, data: body && typeof body === 'object' ? body : {} }
   } catch {
-    return { message: null, json: false }
+    return { message: null, json: false, data: {} }
   }
 }
 
@@ -128,7 +140,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     }
     emit(API_EVENTS.reachable)
     if (res.status === 401 && token) emit(API_EVENTS.unauthorized)
-    throw new ApiError(res.status, body.message ?? describeStatus(res.status), method, path)
+    throw new ApiError(res.status, body.message ?? describeStatus(res.status), method, path, body.data)
   }
   emit(API_EVENTS.reachable)
   if (res.status === 204 || res.headers.get('content-length') === '0') {
@@ -177,7 +189,7 @@ export async function apiUpload<T>(path: string, file: File): Promise<T> {
     }
     emit(API_EVENTS.reachable)
     if (res.status === 401 && token) emit(API_EVENTS.unauthorized)
-    throw new ApiError(res.status, body.message ?? describeStatus(res.status), 'POST', path)
+    throw new ApiError(res.status, body.message ?? describeStatus(res.status), 'POST', path, body.data)
   }
   emit(API_EVENTS.reachable)
   return (await res.json()) as T
@@ -207,7 +219,7 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
     const body = await readErrorBody(res)
     emit(API_EVENTS.reachable)
     if (res.status === 401 && token) emit(API_EVENTS.unauthorized)
-    throw new ApiError(res.status, body.message ?? describeStatus(res.status), 'GET', path)
+    throw new ApiError(res.status, body.message ?? describeStatus(res.status), 'GET', path, body.data)
   }
   emit(API_EVENTS.reachable)
   const disposition = res.headers.get('content-disposition') ?? ''

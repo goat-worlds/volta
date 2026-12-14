@@ -21,10 +21,11 @@ export interface UploadedPhoto {
 
 /** Poids et formats acceptés par EquipmentPhotoController — vérifiés ici pour ne pas attendre la réponse du serveur. */
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+// Le WebP est refusé par le serveur (il ne sait pas le filigraner) : on le refuse ici aussi.
+const ALLOWED_TYPES = ['image/jpeg', 'image/png']
 
 export function validatePhotoFile(file: File): string | null {
-  if (!ALLOWED_TYPES.includes(file.type)) return 'Formats acceptés : JPEG, PNG, WebP.'
+  if (!ALLOWED_TYPES.includes(file.type)) return 'Formats acceptés : JPEG ou PNG.'
   if (file.size > MAX_PHOTO_BYTES) return 'La photo dépasse 8 Mo.'
   return null
 }
@@ -49,6 +50,28 @@ export async function uploadInspectionFile(file: File): Promise<UploadedPhoto> {
   const invalid = validateInspectionFile(file)
   if (invalid) throw new Error(invalid)
   return postFile('/inspections/files', file)
+}
+
+/** Documents d'engin ou d'annonce : certificat, facture, carte grise. */
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
+
+export interface UploadedDocument {
+  url: string
+  name: string
+  type: string
+}
+
+export function validateDocumentFile(file: File): string | null {
+  if (!DOCUMENT_TYPES.includes(file.type)) return 'Formats acceptés : PDF, JPEG ou PNG.'
+  if (file.size > MAX_DOCUMENT_BYTES) return 'Le document dépasse 10 Mo.'
+  return null
+}
+
+export async function uploadDocument(file: File): Promise<UploadedDocument> {
+  const invalid = validateDocumentFile(file)
+  if (invalid) throw new Error(invalid)
+  return (await postFile('/equipment/documents', file)) as unknown as UploadedDocument
 }
 
 async function postFile(path: string, file: File): Promise<UploadedPhoto> {

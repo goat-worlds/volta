@@ -1,0 +1,22 @@
+Objet : VOLTA | Réservation RES-26-0107 reçue
+
+VOLTA
+
+Demande de réservation reçue
+
+Référence : RES-26-0107
+Engin : Pelle Komatsu PC200 (Komatsu PC200-8)
+Dates : du mar. 15 déc. 2026 au sam. 19 déc. 2026
+Lieu : Chantier de Cocody
+Avec opérateur : Oui
+Statut : Reçue, en cours de qualification
+Client : Awa Koné
+Société : BTP Koné & Fils
+Téléphone : 07 07 12 34 56
+E-mail : awa.kone@exemple.ci
+Ville : Abidjan
+
+Ouvrir dans la console : https://www.voltaci.com/admin/requests?ref=RES-26-0107
+
+--
+05 00 98 13 13 · voltaci.com

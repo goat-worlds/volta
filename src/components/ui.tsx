@@ -468,6 +468,25 @@ export const fmtDate = (value: string) => {
 }
 
 /**
+ * Jour en clair, comme dans les e-mails et le contrat : « lun. 15 déc. 2026 ».
+ *
+ * Une date seule (2026-12-15) est lue comme un jour du calendrier, pas comme
+ * minuit UTC : sinon un navigateur à l'ouest de Greenwich afficherait la veille.
+ */
+export const fmtDay = (value: string | null | undefined) => {
+  if (!value) return '—'
+  const only = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  const d = only ? new Date(Number(only[1]), Number(only[2]) - 1, Number(only[3])) : new Date(value)
+  return Number.isNaN(d.getTime())
+    ? value
+    : d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** « du lun. 15 déc. 2026 au ven. 19 déc. 2026 », ou un seul jour. */
+export const fmtPeriod = (start: string | null | undefined, end: string | null | undefined) =>
+  !start ? '—' : !end || end === start ? fmtDay(start) : `du ${fmtDay(start)} au ${fmtDay(end)}`
+
+/**
  * Badge des statuts du workflow de devis.
  *
  * Distinct de StatusBadge, qui porte les statuts d'équipement : les deux

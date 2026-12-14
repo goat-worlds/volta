@@ -1,0 +1,24 @@
+Objet : VOLTA | Commande ACH-26-0009 : offre refusée
+
+VOLTA
+
+Offre refusée
+
+40 500 000 FCFA (Prix proposé)
+
+Référence : ACH-26-0009
+Engin : Chargeuse Caterpillar 950H
+Annonce : ANN-26-0018
+Livraison : Port de San-Pédro
+Statut : Refusée par le client
+Motif : Trouvé ailleurs
+Client : Awa Koné
+Société : BTP Koné & Fils
+Téléphone : 07 07 12 34 56
+E-mail : awa.kone@exemple.ci
+Ville : Abidjan
+
+Ouvrir dans la console : https://www.voltaci.com/admin/market?ref=ACH-26-0009
+
+--
+05 00 98 13 13 · voltaci.com

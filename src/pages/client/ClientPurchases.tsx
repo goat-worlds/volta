@@ -4,7 +4,8 @@ import { Check, Phone, ShoppingCart, X } from 'lucide-react'
 import { apiPost } from '../../store/api'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { PurchaseRequest } from '../../store/types'
-import { Card, CopyRef, EmptyState, LinkButton, PageTitle, fmtPrice } from '../../components/ui'
+import { Card, CopyRef, EmptyState, LinkButton, PageTitle, fmtDay, fmtPrice } from '../../components/ui'
+import ContractLink, { useContracts } from '../../components/contrat/ContractLink'
 import { PARCOURS_ACHAT, badgeDe } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import { TELEPHONE } from '../../lib/siteNav'
@@ -43,6 +44,7 @@ export default function ClientPurchases() {
   const erreur = erreurVive ? 'Chargement impossible' : null
   const [encours, setEncours] = useState<string | null>(null)
   const toast = useToast()
+  const contracts = useContracts('me', data?.map((r) => r.status).join())
 
   /**
    * Accepter ou refuser la proposition.
@@ -132,6 +134,9 @@ Indiquez brièvement pourquoi (facultatif).`,
             return (
               <Card key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
+                  {r.listingTitle && (
+                    <p className="mb-1 font-semibold text-acier-900">{r.listingTitle}</p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <CopyRef value={r.reference} />
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.classe}`}>
@@ -142,7 +147,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                     <RequestTimeline status={r.status} compact parcours={PARCOURS_ACHAT} />
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    Commandée le {new Date(r.createdAt).toLocaleDateString('fr-FR')}
+                    Commandée le {fmtDay(r.createdAt)}
                     {r.quantity > 1 ? ` · ${r.quantity} unités` : ''}
                   </div>
                   {r.offerAmount != null && (
@@ -180,6 +185,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                       </button>
                     </>
                   )}
+                  <ContractLink contract={contracts.get(r.id)} />
                   <Link
                     to={`/suivi?ref=${encodeURIComponent(r.reference)}`}
                     className="rounded-lg border border-papier-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-btp-400"

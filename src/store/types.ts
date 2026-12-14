@@ -91,7 +91,7 @@ export interface Equipment {
   withOperator: boolean
   description: string
   photos: string[]
-  documents: { name: string; type: string }[]
+  documents: DocumentInfo[]
   supplierId: string
   status: EquipmentStatus
   level: Level | null
@@ -339,7 +339,7 @@ export interface PublicListing {
   negotiable: boolean
   description: string
   photos: string[]
-  documents: { name: string; type: string }[]
+  documents: DocumentInfo[]
   featured: boolean
   publishedAt: string | null
 }
@@ -368,7 +368,7 @@ export interface ListingInput {
   negotiable: boolean
   description: string
   photos: string[]
-  documents: { name: string; type: string }[]
+  documents: DocumentInfo[]
   equipmentId?: string | null
 }
 
@@ -402,6 +402,8 @@ export interface PurchaseRequest {
   notes: string
   createdAt: string
   updatedAt: string
+  /** Titre de l'annonce, joint par le serveur aux listes (non stocké). */
+  listingTitle?: string | null
 }
 
 export interface PurchaseInput {
@@ -424,4 +426,11 @@ export interface PurchaseTracking {
   quantity: number
   createdAt: string
   updatedAt: string
+}
+
+/** Document joint à un engin ou une annonce ; `url` manque aux anciens, qui n'avaient qu'un libellé. */
+export interface DocumentInfo {
+  name: string
+  type: string
+  url?: string | null
 }

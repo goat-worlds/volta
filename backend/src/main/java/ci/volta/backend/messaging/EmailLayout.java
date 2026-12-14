@@ -19,7 +19,7 @@ public final class EmailLayout {
 
     public static final String SITE = "https://www.voltaci.com";
     public static final String PHONE = "05 00 98 13 13";
-    public static final String LOGO_URL = SITE + "/images/logo-volta.png";
+    public static final String LOGO_URL = SITE + "/images/logo-volta-pdf.jpg";
 
     /** Couleurs du site (src/index.css). */
     static final String NAVY = "#0b1f3a";
@@ -119,10 +119,11 @@ public final class EmailLayout {
          .append("style=\"width:100%;max-width:600px;background:#ffffff;border:1px solid ").append(BORDER)
          .append(";border-radius:10px;font-family:Arial,Helvetica,sans-serif;color:").append(NAVY).append(";\">");
 
-        // 1. Logo, sur le bleu du site, avec le filet orange et jaune.
-        h.append("<tr><td style=\"background:").append(NAVY).append(";padding:16px 24px;border-radius:10px 10px 0 0;\">")
-         .append("<img src=\"").append(LOGO_URL).append("\" width=\"132\" alt=\"VOLTA\" ")
-         .append("style=\"display:block;width:132px;max-width:132px;height:auto;border:0;color:#ffffff;font-size:22px;font-weight:bold;\">")
+        // 1. Logo (texte noir : sur fond blanc), puis le filet orange et jaune du site.
+        h.append("<tr><td style=\"background:#ffffff;padding:16px 24px 12px 24px;border-radius:10px 10px 0 0;\">")
+         .append("<img src=\"").append(LOGO_URL).append("\" width=\"120\" height=\"68\" alt=\"VOLTA\" ")
+         .append("style=\"display:block;width:120px;max-width:120px;height:auto;border:0;color:").append(NAVY)
+         .append(";font-size:22px;font-weight:bold;\">")
          .append("</td></tr>")
          .append("<tr><td style=\"height:4px;line-height:4px;font-size:0;background:").append(ORANGE)
          .append(";border-bottom:2px solid ").append(YELLOW).append(";\">&nbsp;</td></tr>");

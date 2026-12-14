@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import { CalendarCheck, CheckCircle2, Play, ShieldCheck, XCircle, Flag } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { useToast } from '../../components/feedback/Toaster'
-import { Button, Card, EmptyState, Modal, PageTitle, RentalStatusBadge, StatCard } from '../../components/ui'
+import { Button, Card, EmptyState, Modal, PageTitle, RentalStatusBadge, StatCard, fmtPeriod } from '../../components/ui'
 import { RENTAL_ORDER, RENTAL_STATUS } from '../../lib/statuses'
 import type { RentalAdminAction, RentalRequest, RentalStatus } from '../../store/types'
 
@@ -50,12 +52,16 @@ export default function AdminRequests() {
   const [pending, setPending] = useState<{ request: RentalRequest; action: RentalAdminAction } | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const refFilter = params.get('ref')
+  const contracts = useContracts('admin', rentalRequests.map((r) => r.status).join())
 
   const sorted = useMemo(
     () => [...rentalRequests].sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt)),
     [rentalRequests],
   )
   const visible = sorted.filter((r) => {
+    if (refFilter) return r.reference === refFilter
     const terminal = RENTAL_STATUS[r.status]?.terminal ?? false
     return filter === 'all' ? true : filter === 'open' ? !terminal : terminal
   })
@@ -124,6 +130,8 @@ export default function AdminRequests() {
         ))}
       </div>
 
+      {refFilter && <RefFilterBanner value={refFilter} onClear={() => setParams({})} />}
+
       {visible.length === 0 ? (
         <EmptyState
           title="Aucune réservation dans cette vue"
@@ -176,11 +184,16 @@ export default function AdminRequests() {
                     <td className="px-4 py-3">
                       <div>{r.clientName}</div>
                       <div className="text-xs text-slate-400">{r.clientEmail}</div>
+                      {r.clientPhone && (
+                        <a href={`tel:${r.clientPhone.replace(/\s/g, '')}`} className="text-xs font-medium text-acier-700 hover:underline">
+                          {r.clientPhone}
+                        </a>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                      {r.startDate} → {r.endDate}
+                      {fmtPeriod(r.startDate, r.endDate)}
                       <div className="text-slate-400">
-                        Avec opérateur · {r.transport ? 'Transport' : 'Sans transport'}
+                        {r.withOperator ? 'Avec opérateur' : 'Sans opérateur'} · {r.transport ? 'Transport' : 'Sans transport'}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -189,8 +202,9 @@ export default function AdminRequests() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
+                        <ContractLink contract={contracts.get(r.id)} />
                         {actions.length === 0 ? (
-                          <span className="text-xs text-slate-400">—</span>
+                          contracts.has(r.id) ? null : <span className="text-xs text-slate-400">—</span>
                         ) : (
                           actions.map((a) => {
                             const meta = ACTION_META[a]

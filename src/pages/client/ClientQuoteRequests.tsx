@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { Package, Plus, ArrowRight } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { quoteRequestsClient, quotesClient, type Quote, type QuoteRequest } from '../../store/quotesClient'
-import { Card, CopyRef, EmptyState, PageTitle, QuoteStatusBadge, displayQuoteRequestStatus, fmtPrice } from '../../components/ui'
+import { Card, CopyRef, EmptyState, PageTitle, QuoteStatusBadge, displayQuoteRequestStatus, fmtDay, fmtPrice } from '../../components/ui'
+import ContractLink, { useContracts } from '../../components/contrat/ContractLink'
 import { useToast } from '../../components/feedback/Toaster'
 import { respondToRequest, type MyRequestView } from '../../services/requests'
 import { useLiveResource } from '../../store/useLiveResource'
@@ -46,6 +47,7 @@ export default function ClientQuoteRequests() {
   const parcours = parcoursVivants ?? []
   const [repondant, setRepondant] = useState<string | null>(null)
   const toast = useToast()
+  const contracts = useContracts('me', parcoursVivants?.map((d) => d.status).join())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'AWAITING_VALIDATION' | 'PENDING' | 'ACCEPTED' | 'DECLINED'>('all')
@@ -190,7 +192,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                     <div className="mt-1 font-semibold text-acier-900">{d.subject}</div>
                     <div className="mt-0.5 text-xs text-slate-500">
                       {origine ? `${origine.title} · ` : ''}
-                      Déposée le {new Date(d.createdAt).toLocaleDateString('fr-FR')}
+                      Déposée le {fmtDay(d.createdAt)}
                       {d.location ? ` · ${d.location}` : ''}
                     </div>
                     {d.offerAmount != null && (
@@ -228,6 +230,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                         </button>
                       </>
                     )}
+                    <ContractLink contract={contracts.get(d.id)} />
                     <LinkButton
                       to={`/suivi?ref=${encodeURIComponent(d.reference)}&token=${encodeURIComponent(d.trackingToken)}`}
                       tone="secondary"

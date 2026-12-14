@@ -181,7 +181,17 @@ public class MarketService {
     @Transactional(readOnly = true)
     public List<PurchaseRequest> listMyPurchases() {
         UserAccount me = currentUser.require();
-        return purchases.findByClientIdOrderByCreatedAtDesc(me.id);
+        return withListingTitles(purchases.findByClientIdOrderByCreatedAtDesc(me.id));
+    }
+
+    /** Pose le titre de l'annonce sur chaque commande (champ non stocké). */
+    private List<PurchaseRequest> withListingTitles(List<PurchaseRequest> rows) {
+        java.util.Map<String, String> titles = new java.util.HashMap<>();
+        listings.findAllById(rows.stream().map(r -> r.listingId).filter(java.util.Objects::nonNull)
+                        .distinct().toList())
+                .forEach(l -> titles.put(l.id, l.title));
+        rows.forEach(r -> r.listingTitle = titles.get(r.listingId));
+        return rows;
     }
 
     /** Annonces du vendeur connecté ; l'administration voit tout. */
@@ -335,6 +345,16 @@ public class MarketService {
     // Demandes d'offre
     // ------------------------------------------------------------------
 
+    /** E-mails de suivi au client et à l'équipe, contrat PDF des commandes validées. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.messaging.TransactionEmails transactionEmails;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.contract.ContractService bookingContracts;
+
+    private SaleListing listingOf(PurchaseRequest r) {
+        return r.listingId == null ? null : listings.findById(r.listingId).orElse(null);
+    }
+
     public PurchaseRequest requestOffer(String listingId, PurchaseInput in) {
         // Commander est un engagement : une entreprise non validée s'arrête ici.
         contracts.requireOperational();
@@ -374,6 +394,7 @@ public class MarketService {
         r = purchases.save(r);
         notify(CurrentUser.ROLE_ADMIN, "Demande d'offre " + r.reference + " sur " + l.title);
         audit.record("PURCHASE_REQUESTED", "PURCHASE", r.id, r.reference, l.title);
+        if (transactionEmails != null) transactionEmails.marketReceived(r, l);
         return r;
     }
 
@@ -397,7 +418,7 @@ public class MarketService {
     public List<PurchaseRequest> listRequests() {
         UserAccount me = currentUser.require();
         if (currentUser.isAdmin()) {
-            return purchases.findAll();
+            return withListingTitles(purchases.findAll());
         }
         if (currentUser.isSupplier()) {
             // Comme pour la location : le vendeur ne découvre la commande que
@@ -439,6 +460,15 @@ public class MarketService {
         r.updatedAt = today();
         r = purchases.save(r);
         audit.record("PURCHASE_" + target, "PURCHASE", r.id, r.reference, previous + " vers " + target);
+        if (!target.equals(previous)) {
+            if ("OFFER".equals(target) && transactionEmails != null) {
+                transactionEmails.marketOffer(r, listingOf(r));
+            } else if (MarketWorkflow.VALIDATED.equals(target) && bookingContracts != null) {
+                bookingContracts.purchaseValidated(r.id);
+            } else if (MarketWorkflow.CLOSED.equals(target) && transactionEmails != null) {
+                transactionEmails.marketClosed(r, listingOf(r), blank(in.notes()) ? null : in.notes().trim(), false);
+            }
+        }
         return r;
     }
 
@@ -488,6 +518,11 @@ public class MarketService {
 
         notify(CurrentUser.ROLE_ADMIN, trace + " — commande " + r.reference);
         audit.record("PURCHASE_" + target, "PURCHASE", r.id, r.reference, previous + " vers " + target);
+        if (in.accepted() && bookingContracts != null) {
+            bookingContracts.purchaseValidated(r.id);
+        } else if (!in.accepted() && transactionEmails != null) {
+            transactionEmails.marketClosed(r, listingOf(r), blank(in.motif()) ? null : in.motif().trim(), true);
+        }
         return r;
     }
 
@@ -622,6 +657,9 @@ public class MarketService {
         notify(CurrentUser.ROLE_ADMIN, "Non-livraison déclarée sur " + r.reference
                 + " (" + l.title + ") — incident " + l.deliveryFailureCount + "/" + MAX_DELIVERY_FAILURES);
         audit.record("PURCHASE_DELIVERY_FAILURE", "PURCHASE", r.id, r.reference, l.title);
+        if (transactionEmails != null) {
+            transactionEmails.marketClosed(r, l, "Livraison impossible" + motif, false);
+        }
         return r;
     }
 

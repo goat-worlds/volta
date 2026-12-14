@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BadgeDollarSign, CheckCircle2, Eye, ShoppingBag, Star, Tag, XCircle } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
@@ -30,7 +32,10 @@ export default function AdminMarket() {
   const toast = useToast()
   const listings = useLiveResource<SaleListing[]>('/market/listings/mine')
   const requests = useLiveResource<PurchaseRequest[]>('/market/requests')
-  const [tab, setTab] = useState<'listings' | 'requests'>('listings')
+  const [params, setParams] = useSearchParams()
+  const refFilter = params.get('ref')
+  // Un lien « ?ref= » d'un e-mail d'équipe vise une commande : on ouvre cet onglet.
+  const [tab, setTab] = useState<'listings' | 'requests'>(refFilter ? 'requests' : 'listings')
   const [busy, setBusy] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<SaleListing | null>(null)
   const [note, setNote] = useState('')
@@ -39,9 +44,13 @@ export default function AdminMarket() {
   const [detail, setDetail] = useState<PurchaseRequest | null>(null)
 
   const rows = useMemo(() => data(listings.data), [listings.data])
-  const offers = useMemo(() => data(requests.data), [requests.data])
+  const offers = useMemo(
+    () => data(requests.data).filter((r) => !refFilter || r.reference === refFilter),
+    [requests.data, refFilter],
+  )
+  const contracts = useContracts('admin', offers.map((r) => r.status).join())
   const sellerName = (id: string) => users.find((u) => u.id === id)?.company || users.find((u) => u.id === id)?.name || id
-  const listingTitle = (id: string) => rows.find((l) => l.id === id)?.title ?? id
+  const listingTitle = (r: PurchaseRequest) => r.listingTitle ?? rows.find((l) => l.id === r.listingId)?.title ?? r.listingId
 
   const toReview = rows.filter((l) => l.status === 'SUBMITTED')
   const online = rows.filter((l) => l.status === 'PUBLISHED')
@@ -173,6 +182,8 @@ export default function AdminMarket() {
           </div>
         ))}
 
+      {tab === 'requests' && refFilter && <RefFilterBanner value={refFilter} onClear={() => setParams({})} />}
+
       {tab === 'requests' &&
         (offers.length === 0 ? (
           <EmptyState icon={ShoppingBag} title="Aucune demande d’offre" subtitle="Les demandes déposées sur la vitrine apparaîtront ici." />
@@ -194,7 +205,7 @@ export default function AdminMarket() {
                           </span>
                         )}
                       </div>
-                      <h3 className="mt-1 font-bold text-acier-900">{listingTitle(r.listingId)}</h3>
+                      <h3 className="mt-1 font-bold text-acier-900">{listingTitle(r)}</h3>
                       <p className="text-sm text-slate-600">
                         {r.contactName}
                         {r.contactCompany && ` · ${r.contactCompany}`} · {r.contactPhone} · {r.contactEmail}
@@ -203,6 +214,7 @@ export default function AdminMarket() {
                       {r.message && <p className="mt-1 text-sm italic text-slate-500">« {r.message} »</p>}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
+                      <ContractLink contract={contracts.get(r.id)} />
                       <Button size="sm" tone="secondary" onClick={() => setDetail(r)}>Suivi</Button>
                       {next && next !== 'CLOSED' && (
                         <Button

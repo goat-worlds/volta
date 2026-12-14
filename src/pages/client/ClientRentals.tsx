@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { CalendarCheck } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
-import { Card, EmptyState, PageTitle, RentalStatusBadge, CopyRef } from '../../components/ui'
+import { Card, EmptyState, PageTitle, RentalStatusBadge, CopyRef, fmtPeriod } from '../../components/ui'
+import ContractLink, { useContracts } from '../../components/contrat/ContractLink'
 import { RENTAL_STATUS } from '../../lib/statuses'
 
 /**
@@ -18,6 +19,7 @@ import { RENTAL_STATUS } from '../../lib/statuses'
  */
 export default function ClientRentals() {
   const { currentUser, rentalRequests, equipment } = useStore()
+  const contracts = useContracts('me', rentalRequests.length)
   const [filter, setFilter] = useState<'all' | 'open' | 'active' | 'closed'>('all')
 
   const mine = useMemo(() => {
@@ -92,6 +94,7 @@ export default function ClientRentals() {
                   <th className="px-5 py-3 font-medium">Période</th>
                   <th className="px-5 py-3 font-medium">Lieu</th>
                   <th className="px-5 py-3 font-medium">Statut</th>
+                  <th className="px-5 py-3 font-medium"><span className="sr-only">Contrat</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -99,9 +102,10 @@ export default function ClientRentals() {
                   <tr key={r.id} className="transition hover:bg-slate-50">
                     <td className="px-5 py-3"><CopyRef value={r.reference} /></td>
                     <td className="px-5 py-3 font-medium text-slate-900">{equipmentName(r.equipmentId)}</td>
-                    <td className="px-5 py-3 text-slate-600">{r.startDate} → {r.endDate}</td>
+                    <td className="px-5 py-3 text-slate-600">{fmtPeriod(r.startDate, r.endDate)}</td>
                     <td className="px-5 py-3 text-slate-600">{r.location || '—'}</td>
                     <td className="px-5 py-3"><RentalStatusBadge status={r.status} /></td>
+                    <td className="px-5 py-3 text-right"><ContractLink contract={contracts.get(r.id)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -119,9 +123,12 @@ export default function ClientRentals() {
                   <RentalStatusBadge status={r.status} />
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
-                  {r.startDate} → {r.endDate}
+                  {fmtPeriod(r.startDate, r.endDate)}
                   {r.location ? ` · ${r.location}` : ''}
                 </p>
+                {contracts.has(r.id) && (
+                  <div className="mt-3"><ContractLink contract={contracts.get(r.id)} /></div>
+                )}
               </li>
             ))}
           </ul>

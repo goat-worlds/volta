@@ -25,6 +25,8 @@ const Catalogue = lazy(() => import('./pages/public/Catalogue'))
 const EquipmentDetail = lazy(() => import('./pages/public/EquipmentDetail'))
 const Login = lazy(() => import('./pages/public/Login'))
 const Register = lazy(() => import('./pages/public/Register'))
+const VerifyEmail = lazy(() => import('./pages/public/VerifyEmail'))
+const ForgotPassword = lazy(() => import('./pages/public/ForgotPassword'))
 const Collaborons = lazy(() => import('./pages/public/Collaborons'))
 const RequestTracking = lazy(() => import('./pages/public/RequestTracking'))
 const Market = lazy(() => import('./pages/public/Market'))
@@ -100,6 +102,8 @@ export default function App() {
                 <Route path="/equipment/:id" element={<EquipmentDetail />} />
                 <Route path="/connexion" element={<Login />} />
                 <Route path="/inscription" element={<Register />} />
+                <Route path="/inscription/code" element={<VerifyEmail />} />
+                <Route path="/mot-de-passe-oublie" element={<ForgotPassword />} />
 
                 {/* Les huit parcours de l'accueil. L'adresse est en français et
                     décrit l'intention : elle se dicte au téléphone et se retrouve

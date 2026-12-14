@@ -63,7 +63,16 @@ interface Store {
   /** Relance une tentative après une panne, sans repasser par l'écran de chargement. */
   retryConnection: () => Promise<void>
   login: (email: string, password: string) => Promise<User>
-  register: (input: RegisterInput) => Promise<User>
+  /**
+   * Crée le compte, sans l'ouvrir : un code part à l'adresse donnée, et la
+   * session ne s'ouvre qu'une fois ce code saisi (`openSession`).
+   */
+  register: (input: RegisterInput) => Promise<SignupPending>
+  /**
+   * Ouvre la session rendue par le serveur à la fin d'un parcours de code :
+   * adresse confirmée, ou mot de passe changé.
+   */
+  openSession: (res: { token: string; user: User }, origin?: 'signup' | 'reset') => Promise<User>
   logout: () => Promise<void>
   /** Identifiants des engins mis en favori par l'utilisateur courant. */
   favorites: string[]
@@ -140,17 +149,22 @@ export interface UserInput {
   password?: string
 }
 
+/** Réponse d'une inscription : le compte attend son code. */
+export interface SignupPending {
+  status: string
+  flowId: string
+  maskedEmail: string
+  resendInSeconds: number
+  expiresAt: string
+}
+
 export interface RegisterInput {
   name: string
   /**
-   * Facultatif pour un client, exigé des fournisseurs et des équipes techniques.
-   *
-   * Un client s'inscrit avec son numéro : c'est par là qu'on le rappelle, et
-   * lui demander une adresse pour un besoin de chantier ajoute un obstacle là
-   * où il n'attend qu'un devis. Le serveur applique la même règle — le front ne
-   * fait pas seul cette économie.
+   * Exigé de tout nouveau compte : le code qui ouvre le compte y est envoyé,
+   * comme celui qui permet plus tard de changer de mot de passe.
    */
-  email?: string
+  email: string
   phone: string
   password: string
   role: Role
@@ -641,9 +655,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       markNotificationsRead,
 
       async register(input) {
-        const res = await apiPost<{ token: string; user: User }>('/auth/register', input)
-        // La catégorie du compte et la méthode, rien d'autre : ni nom, ni numéro.
-        trackSignUp(res.user?.role, input.email ? 'email' : 'telephone')
+        return apiPost<SignupPending>('/auth/register', input)
+      },
+
+      async openSession(res, origin) {
+        // La catégorie du compte, rien d'autre : ni nom, ni numéro.
+        if (origin === 'signup') trackSignUp(res.user?.role, 'email')
         setToken(res.token)
         setSessionExpired(false)
         retenirUtilisateur(res.user)

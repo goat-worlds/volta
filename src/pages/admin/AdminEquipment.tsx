@@ -5,6 +5,7 @@ import { useToast } from '../../components/feedback/Toaster'
 import InspectionReview from '../../components/Admin/InspectionReview'
 import EquipmentDecision from '../../components/Admin/EquipmentDecision'
 import type { Equipment } from '../../store/types'
+import { DocumentList } from '../../components/supplier/FileUploaders'
 
 /**
  * Les engins, rangés par qui doit agir.
@@ -219,7 +220,7 @@ export default function AdminEquipment() {
             </div>
             <div className="text-sm">
               <span className="text-slate-500">Documents :</span>{' '}
-              {selected.documents.length ? selected.documents.map((d) => d.name).join(', ') : 'Aucun'}
+              <DocumentList documents={selected.documents} />
             </div>
 
             {selected.status === 'SUBMITTED' && (

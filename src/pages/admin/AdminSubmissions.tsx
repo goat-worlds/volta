@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import {
   CheckCircle2, Copy, Download, Hand, Inbox, KeyRound, Loader2, Paperclip,
   PlayCircle, Receipt, Send, XCircle,
@@ -95,6 +97,9 @@ export default function AdminSubmissions() {
 
   const [kind, setKind] = useState<RequestKind | 'all'>('all')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
+  const refFilter = params.get('ref')
+  const contracts = useContracts('admin', requests.map((r) => r.status).join())
 
   /*
    * Les compteurs disent où est la balle, pas le détail des rouages.
@@ -119,9 +124,9 @@ export default function AdminSubmissions() {
   const visible = useMemo(
     () =>
       [...requests]
-        .filter((r) => kind === 'all' || r.kind === kind)
+        .filter((r) => (refFilter ? r.reference === refFilter : kind === 'all' || r.kind === kind))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [requests, kind],
+    [requests, kind, refFilter],
   )
 
   const present = new Set(requests.map((r) => r.kind))
@@ -157,6 +162,12 @@ export default function AdminSubmissions() {
             />
           ))}
       </div>
+
+      {refFilter && (
+        <div className="mb-4">
+          <RefFilterBanner value={refFilter} onClear={() => setParams({})} />
+        </div>
+      )}
 
       {error && requests.length === 0 && !loading ? (
         <EmptyState icon={Inbox} title="Demandes indisponibles" subtitle="Le serveur a refusé la lecture des demandes." />
@@ -197,11 +208,17 @@ export default function AdminSubmissions() {
                   <td className="px-4 py-3 text-xs">{PRIORITY_LABELS[r.priority]}</td>
                   <td className="px-4 py-3">
                     <RequestTimeline status={r.status} compact parcours={parcoursPour(r.intent)} />
+                    {r.offerAmount != null && (
+                      <div className="mt-1 text-xs font-bold text-btp-700">{fmtPrice(r.offerAmount)}</div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Button size="sm" onClick={() => setOpenId(r.id)}>
-                      Ouvrir
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <ContractLink contract={contracts.get(r.id)} />
+                      <Button size="sm" onClick={() => setOpenId(r.id)}>
+                        Ouvrir
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

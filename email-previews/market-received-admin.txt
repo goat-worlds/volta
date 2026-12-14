@@ -1,0 +1,23 @@
+Objet : VOLTA | Commande ACH-26-0009 reçue
+
+VOLTA
+
+Demande d'achat reçue
+
+42 000 000 FCFA (Prix affiché)
+
+Référence : ACH-26-0009
+Engin : Chargeuse Caterpillar 950H
+Annonce : ANN-26-0018
+Livraison : Port de San-Pédro
+Statut : Reçue
+Client : Awa Koné
+Société : BTP Koné & Fils
+Téléphone : 07 07 12 34 56
+E-mail : awa.kone@exemple.ci
+Ville : Abidjan
+
+Ouvrir dans la console : https://www.voltaci.com/admin/market?ref=ACH-26-0009
+
+--
+05 00 98 13 13 · voltaci.com

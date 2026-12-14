@@ -320,6 +320,11 @@ public class PublicRequestService {
     private ci.volta.backend.messaging.BrevoService brevo;
     @org.springframework.beans.factory.annotation.Value("${volta.site-url:https://www.voltaci.com}")
     private String siteUrl = "https://www.voltaci.com";
+    /** E-mails de suivi (client et équipe) et contrats PDF des demandes validées. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.messaging.TransactionEmails emails;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.contract.ContractService bookingContracts;
 
     public CreateRequestReceipt createRequest(CreateRequestInput in) {
         if (in == null || blank(in.kind()) || blank(in.intent()) || blank(in.subject())) {
@@ -386,13 +391,8 @@ public class PublicRequestService {
         r.status = RequestWorkflow.RECEIVED;
         r.updatedAt = Instant.now().toString();
         requests.save(r);
+        // L'accusé de réception au déposant part avec l'annonce (voir announce).
         announce(r);
-        if (brevo != null && r.contactEmail != null && r.contactEmail.contains("@")) {
-            brevo.sendEmail("request.received", r.contactEmail, r.contactName,
-                    "VOLTA | Demande " + r.reference + " reçue",
-                    ci.volta.backend.verification.RequestEmails.receivedHtml(siteUrl, r),
-                    ci.volta.backend.verification.RequestEmails.receivedText(siteUrl, r));
-        }
     }
 
     /** Jamais vérifiée dans le délai : fermée sans prévenir ni l'équipe ni un fournisseur. */
@@ -405,14 +405,13 @@ public class PublicRequestService {
 
     private void announce(PublicRequest r) {
         notify(CurrentUser.ROLE_ADMIN, "Nouvelle demande : " + r.subject + " (" + r.reference + ")");
-        // Le courriel ne porte que la nature et la référence : les coordonnées
-        // du déposant restent dans la console, derrière l'authentification.
-        mail.alertTeam("Nouvelle demande " + r.reference,
-                "Une nouvelle demande est arrivée sur VOLTA.\n\n"
-                + "Référence : " + r.reference + "\n"
-                + "Type : " + r.kind + " / " + r.intent + "\n"
-                + "Objet : " + r.subject + "\n\n"
-                + "À traiter dans la console : /admin/demandes");
+        // Accusé de réception au déposant (même sans code de vérification) et
+        // copie à l'équipe VOLTA, avec ses coordonnées et le lien vers la console.
+        if (emails != null) {
+            emails.requestReceived(r);
+        } else {
+            mail.alertTeam("Nouvelle demande " + r.reference, "Référence : " + r.reference + "\nObjet : " + r.subject);
+        }
         audit.record("REQUEST_RECEIVED", "REQUEST", r.id, r.reference, r.subject);
     }
 
@@ -627,6 +626,7 @@ public class PublicRequestService {
         notifyUser(r.clientId, CurrentUser.ROLE_CLIENT,
                 "Une proposition vous attend sur votre demande " + r.reference);
         audit.record("REQUEST_QUOTE_SENT", "REQUEST", r.id, r.reference, String.valueOf(amount));
+        if (emails != null) emails.requestQuoteSent(r);
         return AdminView.of(r);
     }
 
@@ -647,6 +647,7 @@ public class PublicRequestService {
         r = requests.save(r);
         audit.record("REQUEST_CLOSED", "REQUEST", r.id, r.reference, blank(motif) ? "" : motif.trim());
         notifyUser(r.clientId, CurrentUser.ROLE_CLIENT, "Votre demande " + r.reference + " a été clôturée par VOLTA");
+        if (emails != null) emails.requestClosed(r, blank(motif) ? null : motif.trim(), refus);
         return AdminView.of(r);
     }
 
@@ -719,6 +720,12 @@ public class PublicRequestService {
         notify(CurrentUser.ROLE_ADMIN,
                 (accepted ? "Proposition acceptée" : "Proposition refusée") + " — " + r.reference);
         audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, "réponse du client");
+        if (accepted && bookingContracts != null) {
+            // Contrat PDF au client et à l'équipe, après le commit.
+            bookingContracts.publicRequestValidated(r.id);
+        } else if (!accepted && emails != null) {
+            emails.requestDeclinedByClient(r, blank(motif) ? null : motif.trim());
+        }
         return MyRequestView.of(r);
     }
 
@@ -1062,6 +1069,9 @@ public class PublicRequestService {
         r.updatedAt = Instant.now().toString();
         r = requests.save(r);
         audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, previous + " vers " + target);
+        if (RequestWorkflow.CLOSED.equals(target) && !RequestWorkflow.CLOSED.equals(previous) && emails != null) {
+            emails.requestClosed(r, blank(notes) ? null : notes.trim(), false);
+        }
         return new AdvanceResult(AdminView.of(r), account);
     }
 

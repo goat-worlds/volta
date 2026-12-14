@@ -1,0 +1,22 @@
+Objet : VOLTA | Demande DEM-26-0042 reçue
+
+VOLTA
+
+Demande reçue
+
+Référence : DEM-26-0042
+Objet : Pelle sur chenilles 20 t, 2 semaines
+Engin : Pelle sur chenilles 20 t
+Dates : du mar. 15 déc. 2026 au lun. 28 déc. 2026
+Lieu : Yopougon, Abidjan
+Statut : Reçue
+Client : Awa Koné
+Société : BTP Koné & Fils
+Téléphone : 07 07 12 34 56
+E-mail : awa.kone@exemple.ci
+Ville : Abidjan
+
+Ouvrir dans la console : https://www.voltaci.com/admin/demandes?ref=DEM-26-0042
+
+--
+05 00 98 13 13 · voltaci.com

@@ -25,6 +25,7 @@ import { fmtPrice } from '../../components/ui'
 import { NotFound } from '../errors'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import { PARCOURS_ACHAT } from '../../lib/etapes'
+import { PrivateLink } from '../../components/PrivateFile'
 
 /**
  * Fiche d'une annonce Volta Market et commande.
@@ -269,7 +270,13 @@ export default function MarketListing() {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-papier-200 bg-white px-3 py-1.5 text-sm text-papier-700"
                     >
                       <FileText size={14} className="text-papier-600" />
-                      {d.name}
+                      {d.url ? (
+                        <PrivateLink href={d.url} className="hover:underline">
+                          {d.name}
+                        </PrivateLink>
+                      ) : (
+                        d.name
+                      )}
                     </li>
                   ))}
                 </ul>

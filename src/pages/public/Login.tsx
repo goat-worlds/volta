@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Search, ShieldCheck, Truck, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import Logo from '../../components/Logo'
 import { useStore } from '../../store/StoreContext'
 import { HOME_BY_ROLE } from '../../components/RequireRole'
 import { estRetourPublic, retourApresConnexion } from '../../lib/brouillon'
-import { Card } from '../../components/ui'
 import { roleTheme } from '../../lib/roleTheme'
+import { ApiError, ApiUnavailableError } from '../../store/api'
+import { AuthCard, ErrorNote, PasswordField, primaryButton, textField } from '../../components/auth/AuthKit'
+import { saveSignup } from '../../services/account'
 import type { Role } from '../../store/types'
 
 type DemoAccount = { label: string; email: string; password: string; role: Role }
@@ -122,28 +123,47 @@ export default function Login() {
       const cible =
         from && (from.startsWith(home) || estRetourPublic(from)) ? from : (retourApresConnexion() ?? home)
       navigate(cible, { replace: true })
-    } catch {
-      setError(failure)
+    } catch (err) {
+      // Bon mot de passe, adresse jamais confirmée : on reprend au code.
+      if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED' && typeof err.data.flowId === 'string') {
+        const flow = {
+          flowId: err.data.flowId,
+          maskedEmail: String(err.data.maskedEmail ?? ''),
+          retour: from ?? null,
+        }
+        saveSignup(flow)
+        navigate('/inscription/code', { state: { flow } })
+        return
+      }
+      setError(
+        err instanceof ApiUnavailableError
+          ? err.message
+          : err instanceof ApiError && err.status === 429
+            ? err.message
+            : failure,
+      )
     } finally {
       setBusy(false)
     }
   }
 
-  const field = 'w-full rounded-lg border border-papier-200 p-2.5 text-sm focus:border-amber-500 focus:outline-none'
-
   return (
-    <div className="mx-auto max-w-md px-4 py-16">
-      <Card className="p-8">
-        {/* Le logo, et non la pastille « V » qui tenait sa place : c'est la page
-            où l'on confie un mot de passe, donc celle où la marque doit être
-            reconnaissable du premier coup d'œil. `tone="light"` parce que la
-            carte est blanche — le composant compose le nom dans la teinte que
-            le fond autorise. */}
-        <div className="mb-6 flex flex-col items-center text-center">
-          <Logo tone="light" />
-          <h1 className="mt-5 text-2xl font-bold text-acier-900">Connexion</h1>
-          <p className="mt-1 text-sm text-papier-600">Accédez à votre espace VOLTA</p>
-        </div>
+    <AuthCard
+      title="Connexion"
+      subtitle="Accédez à votre espace VOLTA"
+      footer={
+        <>
+          Pas encore de compte ?{' '}
+          <Link
+            to="/inscription"
+            state={from ? { from } : undefined}
+            className="font-semibold text-btp-600 hover:text-btp-700"
+          >
+            Créer un compte
+          </Link>
+        </>
+      }
+    >
 
         <form
           onSubmit={(e) => {
@@ -155,9 +175,9 @@ export default function Login() {
           <div>
             <label
               htmlFor="connexion-identifiant"
-              className="mb-1 block text-sm font-medium text-papier-700"
+              className="mb-1.5 block text-sm font-medium text-papier-700"
             >
-              Email ou téléphone
+              E-mail ou téléphone
             </label>
             {/* `type="text"` et non `email` : le champ accepte désormais les
                 deux, et le contrôle natif du navigateur rejetterait un numéro
@@ -171,38 +191,27 @@ export default function Login() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Votre email ou votre numéro"
-              className={field}
+              placeholder="Votre e-mail ou votre numéro"
+              className={textField}
             />
           </div>
           <div>
-            <label htmlFor="connexion-motdepasse" className="mb-1 block text-sm font-medium text-papier-700">Mot de passe</label>
-            <input
-              id="connexion-motdepasse"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className={field}
-            />
+            <PasswordField id="connexion-motdepasse" label="Mot de passe" value={password} onChange={setPassword} />
+            <div className="mt-2 text-right">
+              <Link
+                to="/mot-de-passe-oublie"
+                state={email.trim() ? { identifier: email.trim() } : undefined}
+                className="text-sm font-semibold text-btp-600 hover:text-btp-700"
+              >
+                Mot de passe oublié ?
+              </Link>
+            </div>
           </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-amber-400 py-2.5 font-semibold text-acier-900 transition hover:bg-amber-500 disabled:opacity-60"
-          >
+          <ErrorNote>{error}</ErrorNote>
+          <button type="submit" disabled={busy} className={primaryButton}>
             {busy ? 'Connexion…' : 'Se connecter'}
           </button>
         </form>
-
-        <p className="mt-6 text-center text-sm text-papier-600">
-          Pas encore de compte ?{' '}
-          <Link to="/inscription" state={from ? { from } : undefined} className="font-semibold text-amber-600 hover:underline">
-            S'inscrire
-          </Link>
-        </p>
 
         {DEMO_ACCOUNTS.length > 0 && (
           <div className="mt-8 border-t border-papier-200 pt-5">
@@ -249,7 +258,6 @@ export default function Login() {
             <p className="mt-3 text-xs text-papier-600">Un clic connecte et ouvre l’espace du rôle.</p>
           </div>
         )}
-      </Card>
-    </div>
+    </AuthCard>
   )
 }

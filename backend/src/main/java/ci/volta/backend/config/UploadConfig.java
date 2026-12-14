@@ -22,11 +22,16 @@ public class UploadConfig implements WebMvcConfigurer {
     @Value("${app.inspection-upload-dir}")
     private String inspectionUploadDir;
 
+    @Value("${app.document-upload-dir:uploads/documents}")
+    private String documentUploadDir;
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/uploads/equipment/**")
                 .addResourceLocations("file:" + uploadDir + "/");
         registry.addResourceHandler("/uploads/inspections/**")
                 .addResourceLocations("file:" + inspectionUploadDir + "/");
+        registry.addResourceHandler("/uploads/documents/**")
+                .addResourceLocations("file:" + documentUploadDir + "/");
     }
 }

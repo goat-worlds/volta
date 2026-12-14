@@ -101,6 +101,7 @@ services:
       # et les pièces jointes des inspections.
       UPLOAD_DIR: /data/uploads/equipment
       INSPECTION_UPLOAD_DIR: /data/uploads/inspections
+      DOCUMENT_UPLOAD_DIR: /data/uploads/documents
 
       # Le site et l'API partagent une origine derrière nginx : aucune requête
       # n'est inter-origines et cette liste ne sert qu'en secours. Y mettre

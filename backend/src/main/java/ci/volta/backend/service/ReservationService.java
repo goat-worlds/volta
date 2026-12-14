@@ -37,6 +37,17 @@ public class ReservationService {
     private final WebhookService webhooks;
     private final AuditService audit;
     private final CurrentUser currentUser;
+    /** E-mails de suivi au client et à l'équipe, contrat PDF à la confirmation. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.messaging.TransactionEmails emails;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.contract.ContractService bookingContracts;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.repository.UserRepository users;
+
+    private ci.volta.backend.model.UserAccount clientOf(RentalRequest r) {
+        return r.clientId == null || users == null ? null : users.findById(r.clientId).orElse(null);
+    }
 
     public ReservationService(RentalRequestRepository rentals, EquipmentRepository equipments,
                               NotificationRepository notifications, WebhookService webhooks,
@@ -105,6 +116,7 @@ public class ReservationService {
                 accepted ? "RENTAL_ACCEPTED_BY_SUPPLIER" : "RENTAL_DECLINED_BY_SUPPLIER", null);
         notify("ADMIN", (accepted ? "Fournisseur d'accord pour " : "Fournisseur indisponible pour ")
                 + saved.reference + " — " + (accepted ? "à confirmer" : "réservation refusée"));
+        if (!accepted && emails != null) emails.rentalDeclined(saved, equipmentOf(saved), clientOf(saved));
         return saved;
     }
 
@@ -126,6 +138,7 @@ public class ReservationService {
         RentalRequest saved = move(r, RentalWorkflow.CONFIRMED, "RENTAL_CONFIRMED", note);
         notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " confirmée — mise en relation avec le client");
         notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " est confirmée");
+        if (bookingContracts != null) bookingContracts.rentalConfirmed(saved.id, null, null);
         return saved;
     }
 
@@ -151,7 +164,9 @@ public class ReservationService {
         RentalRequest r = load(requestId);
         currentUser.requireOwnership(r.supplierId, "cette réservation");
         if (note != null && !note.isBlank()) r.adminNote = note.trim();
-        return move(r, RentalWorkflow.COMPLETED, "RENTAL_COMPLETED", note);
+        RentalRequest saved = move(r, RentalWorkflow.COMPLETED, "RENTAL_COMPLETED", note);
+        if (emails != null) emails.rentalCompleted(saved, equipmentOf(saved), clientOf(saved));
+        return saved;
     }
 
     public RentalRequest cancel(String requestId, String reason) {
@@ -164,6 +179,7 @@ public class ReservationService {
         RentalRequest saved = move(r, RentalWorkflow.CANCELLED, "RENTAL_CANCELLED", reason);
         notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " annulée par VOLTA");
         notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " a été annulée");
+        if (emails != null) emails.rentalCancelled(saved, equipmentOf(saved), clientOf(saved), reason.trim());
         return saved;
     }
 }

@@ -76,6 +76,7 @@ public class SecurityConfig {
                 // les papiers de douane du fournisseur. Réservées à ceux qui
                 // travaillent le dossier.
                 .requestMatchers(HttpMethod.GET, "/uploads/inspections/**").hasAnyRole("TECHNICAL", "ADMIN", "SUPPLIER")
+                .requestMatchers(HttpMethod.GET, "/uploads/documents/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/inspections/files").hasAnyRole("TECHNICAL", "ADMIN")
                 // Volta Market : la vitrine se consulte et une offre se demande
                 // sans compte. « mine » est exclu de la règle publique par sa
@@ -128,6 +129,8 @@ public class SecurityConfig {
                 // (VoltaService.listVisibleUsers), et la modification est
                 // contrôlée pièce par pièce dans le service.
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Contrats PDF : chacun les siens ; le service refuse ceux des autres.
+                .requestMatchers(HttpMethod.GET, "/api/me/contracts", "/api/contracts/*/pdf").authenticated()
 
                 // Signer son propre contrat. Les deux rôles que ses clauses
                 // lient ; le service écarte ensuite le particulier, qui porte
@@ -160,6 +163,7 @@ public class SecurityConfig {
 
                 // --- Catalogue : consultation ouverte, écriture réservée ---
                 .requestMatchers(HttpMethod.POST, "/api/equipment/photos").hasAnyRole("SUPPLIER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/equipment/documents").hasAnyRole("SUPPLIER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/equipment").hasAnyRole("SUPPLIER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/equipment/**").hasAnyRole("SUPPLIER", "ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/equipment/**").hasAnyRole("SUPPLIER", "ADMIN")

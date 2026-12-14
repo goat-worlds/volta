@@ -32,7 +32,8 @@ async function chargerPrive(url: string): Promise<Blob> {
 }
 
 /** Vrai pour un fichier que la session doit accompagner. */
-export const estPrive = (url: string) => url.startsWith('/uploads/inspections/')
+export const estPrive = (url: string) =>
+  url.startsWith('/uploads/inspections/') || url.startsWith('/uploads/documents/')
 
 function useFichierPrive(url: string): { src: string | null; erreur: boolean } {
   const prive = estPrive(url)

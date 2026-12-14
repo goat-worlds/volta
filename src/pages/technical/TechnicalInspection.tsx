@@ -335,7 +335,7 @@ export default function TechnicalInspection() {
               <input
                 ref={photoInput}
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg"
                 multiple
                 className="hidden"
                 onChange={(e) => void addFiles(e.target.files, 'photos')}
@@ -372,7 +372,7 @@ export default function TechnicalInspection() {
               <input
                 ref={customsInput}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,application/pdf"
+                accept="image/png,image/jpeg,application/pdf"
                 multiple
                 className="hidden"
                 onChange={(e) => void addFiles(e.target.files, 'customs')}

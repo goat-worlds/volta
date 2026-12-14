@@ -14,6 +14,7 @@ import {
 } from '../../services/market'
 import type { ListingInput, PurchaseRequest, SaleListing } from '../../store/types'
 import VerrouDossier from '../../components/supplier/VerrouDossier'
+import { DocumentUploader, PhotoUploader } from '../../components/supplier/FileUploaders'
 
 /**
  * Espace fournisseur — Vendre sur Volta Market.
@@ -267,7 +268,8 @@ export default function SupplierListings() {
           <TextField name="askingPrice" label="Prix demandé (FCFA)" type="number" required value={form.askingPrice ? String(form.askingPrice) : ''} onChange={(v) => set('askingPrice', Number(v) || 0)} />
           <CheckboxField name="negotiable" label="Prix négociable" value={form.negotiable ? 'oui' : ''} onChange={(v) => set('negotiable', v === 'oui')} />
           <TextAreaField name="description" label="Description" value={form.description} onChange={(v) => set('description', v)} help="État, entretien, équipements, ce qui est inclus." />
-          <TextField name="photo" label="Photo principale (adresse)" value={form.photos[0] ?? ''} onChange={(v) => set('photos', v ? [v] : [])} help="Le dépôt de fichiers arrive avec le service de stockage ; en attendant, une adresse d’image." />
+          <PhotoUploader value={form.photos} onChange={(v) => set('photos', v)} />
+          <DocumentUploader value={form.documents} onChange={(v) => set('documents', v)} />
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
             <Button type="button" tone="secondary" onClick={() => setCreating(false)}>
               Annuler

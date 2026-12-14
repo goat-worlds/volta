@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
 import { apiPost } from '../../store/api'
 import { useNavigate } from 'react-router-dom'
-import { FileText, Loader2, Upload, X } from 'lucide-react'
+import { Loader2, Upload, X } from 'lucide-react'
 import { photosForCategory } from '../../lib/enginPhotos'
 import { useStore } from '../../store/StoreContext'
 import { Card, PageTitle, ProgressBar } from '../../components/ui'
 import { errorMessage } from '../../store/api'
 import { uploadEquipmentPhoto } from '../../services/uploads'
+import { DocumentUploader } from '../../components/supplier/FileUploaders'
+import type { DocumentInfo } from '../../store/types'
 
 
 export default function SupplierEquipmentNew() {
@@ -55,7 +57,7 @@ export default function SupplierEquipmentNew() {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [documents, setDocuments] = useState<{ name: string; type: string }[]>([])
+  const [documents, setDocuments] = useState<DocumentInfo[]>([])
   const [tente, setTente] = useState(false)
   const [erreurEnvoi, setErreurEnvoi] = useState<string | null>(null)
 
@@ -88,7 +90,6 @@ export default function SupplierEquipmentNew() {
   const gallery = photosForCategory(form.categoryId)
   const togglePhoto = (src: string) =>
     setPhotos((p) => (p.includes(src) ? p.filter((x) => x !== src) : [...p, src]))
-  const addDocument = (name: string) => setDocuments((d) => [...d, { name, type: 'PDF' }])
 
   /**
    * Import de photos réelles de l'engin, en plus de la photothèque de
@@ -408,7 +409,7 @@ export default function SupplierEquipmentNew() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png"
                 multiple
                 className="hidden"
                 onChange={(e) => handleFilesSelected(e.target.files)}
@@ -439,27 +440,7 @@ export default function SupplierEquipmentNew() {
               </div>
               {uploadError && <p className="mt-2 text-xs font-medium text-red-600">{uploadError}</p>}
             </div>
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-semibold">Documents ({documents.length})</span>
-                <div className="flex gap-2">
-                  <button onClick={() => addDocument('Certificat CE')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-medium hover:bg-slate-200">+ Certificat CE</button>
-                  <button onClick={() => addDocument("Facture d'achat")} className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-medium hover:bg-slate-200">+ Facture</button>
-                </div>
-              </div>
-              {documents.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400">Aucun document ajouté</div>
-              ) : (
-                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                  {documents.map((d, i) => (
-                    <li key={i} className="flex items-center gap-2 px-3 py-2 text-sm">
-                      <FileText size={15} className="shrink-0 text-slate-400" />
-                      {d.name} <span className="text-xs text-slate-400">({d.type})</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <DocumentUploader value={documents} onChange={setDocuments} />
             <div className="flex justify-between">
               <button onClick={() => setStep(2)} className="rounded-lg border border-slate-300 px-5 py-2 text-sm font-semibold hover:bg-slate-50">Retour</button>
               <button onClick={() => setStep(4)} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700">Suivant</button>

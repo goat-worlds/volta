@@ -50,4 +50,10 @@ public class PurchaseRequest {
     public String notes;
     public String createdAt;
     public String updatedAt;
+    /**
+     * Titre de l'annonce, ajouté aux listes du client et de la console pour
+     * qu'une commande dise quel engin elle concerne. Non stocké.
+     */
+    @jakarta.persistence.Transient
+    public String listingTitle;
 }
