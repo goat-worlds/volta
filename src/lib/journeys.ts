@@ -522,9 +522,9 @@ const PIECES: Journey = {
 const TECHNICIAN: Journey = {
   intent: 'FIND_TECHNICIAN',
   kind: 'TECHNICIAN',
-  title: 'Je recherche un technicien',
+  title: 'Besoin de techniciens ou d’opérateurs ?',
   subtitle:
-    'Nos profils sont étudiés, auditionnés et sélectionnés par VOLTA avant d’être proposés.',
+    'Nos profils sont vérifiés, testés et sélectionnés par VOLTA avant de vous être proposés.',
   promise:
     'VOLTA recherche dans son vivier le profil correspondant et vous adresse une proposition.',
   subject: (v) => `Technicien ${v.trade || ''} — ${v.city || 'à préciser'}`.trim(),

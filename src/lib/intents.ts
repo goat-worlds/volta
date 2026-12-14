@@ -82,7 +82,7 @@ export const INTENTS: Intent[] = [
     title: 'Faire la maintenance de mon engin',
     description:
       'Entretien courant, panne ou révision : un technicien intervient sur votre machine.',
-    cta: 'Ne perdez plus de temps : demandez votre intervention de maintenance.',
+    cta: 'Ne perdez plus de temps : demandez une intervention de maintenance.',
     // Menait au formulaire de recherche de technicien, qui ne demandait
     // jamais de quelle machine il s'agissait.
     to: '/demande/maintenance',
@@ -95,8 +95,8 @@ export const INTENTS: Intent[] = [
     id: 'FLEET_NEED',
     title: 'Besoin d’une flotte pour votre projet ?',
     description:
-      'Listez les engins dont vous avez besoin pour votre projet et nous vous proposerons une solution.',
-    cta: 'Décrivez vos besoins, VOLTA vous propose une solution adaptée.',
+      'Listez les engins nécessaires à votre projet : nous vous proposons une solution.',
+    cta: 'Décrivez vos besoins : VOLTA vous propose une solution adaptée.',
     to: '/demande/flotte',
     icon: Truck,
     image: '/engins/camion-kamaz.jpeg',
@@ -107,7 +107,7 @@ export const INTENTS: Intent[] = [
     id: 'BUY_PARTS',
     title: 'Acheter des pièces de rechange',
     description:
-      'Indiquez la pièce et la machine concernée, VOLTA la recherche et vous répond.',
+      'Indiquez la pièce et la machine concernées : VOLTA la recherche et vous répond.',
     cta: 'Indiquez votre besoin et recevez votre proposition de pièces.',
     // Menait au catalogue des machines à vendre : on cherchait un joint de
     // vérin, on tombait sur des pelles de vingt tonnes. Le formulaire promis
@@ -122,8 +122,8 @@ export const INTENTS: Intent[] = [
     id: 'TRAIN_TEAM',
     title: 'Je veux former mon équipe',
     description:
-      'Conduite d’engins, sécurité, maintenance des machines, formations pratiques et certifiantes.',
-    cta: 'Envoyez-nous votre planning de formation, nous préparons votre programme.',
+      'Conduite d’engins, sécurité, maintenance : des formations pratiques et certifiantes.',
+    cta: 'Envoyez-nous votre planning : nous préparons votre programme de formation.',
     // Menait au dépôt de CV : un chef d'entreprise qui voulait faire
     // certifier six conducteurs arrivait sur une candidature individuelle.
     to: '/demande/formation',
@@ -151,7 +151,7 @@ export const INTENTS: Intent[] = [
   {
     id: 'BUY_EQUIPMENT',
     title: 'Avez-vous des engins à mettre en location ?',
-    description: 'Appelez-nous pour une inspection avant la mise en location.',
+    description: 'Créez votre espace fournisseur : VOLTA inspecte votre engin avant sa mise en location.',
     cta: 'Soumettez votre engin à VOLTA pour inspection et mise en location.',
     to: '/proposer-un-engin',
     icon: Truck,
@@ -161,10 +161,10 @@ export const INTENTS: Intent[] = [
   },
   {
     id: 'FIND_TECHNICIAN',
-    title: 'Je recherche un technicien ou un opérateur qualifié',
+    title: 'Besoin de techniciens ou d’opérateurs ?',
     description:
-      'Notre équipe technique est constituée de profils étudiés, auditionnés et sélectionnés par VOLTA.',
-    cta: 'Soumettez votre besoin, nous vous proposerons le profil adapté.',
+      'Des profils vérifiés, testés et sélectionnés par l’équipe VOLTA.',
+    cta: 'Décrivez votre besoin : nous vous proposons le profil adapté.',
     to: '/demande/technicien',
     icon: Wrench,
     image: '/engins/technicien-maintenance.jpeg',
@@ -188,7 +188,7 @@ export const INTENTS: Intent[] = [
   {
     id: 'LIST_CATALOG',
     title: 'Je veux présenter mes équipements',
-    description: 'Référencez vos équipements, produits et solutions sur Volta.',
+    description: 'Référencez vos équipements, produits et solutions sur VOLTA.',
     cta: 'Présenter mon catalogue',
     to: '/catalogue-entreprise',
     icon: Boxes,
