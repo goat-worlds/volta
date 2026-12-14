@@ -42,7 +42,7 @@ export default function Register() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  /** Le pop-up « demande gardée », affiché en haut à l'arrivée. */
+  /** Le pop-up « demande gardée », sous le titre, à l’arrivée. */
   const [popup, setPopup] = useState(pourEnvoyer)
 
   useEffect(() => {
@@ -96,56 +96,46 @@ export default function Register() {
 
   return (
     <div className="flex min-h-[calc(100svh-4rem)] items-start justify-center bg-papier-50 px-4 py-10 sm:px-8 sm:py-14">
-      {popup && (
-        <div
-          className="fixed inset-0 z-[60] flex items-start justify-center bg-acier-900/40 px-4 pt-6 sm:pt-10"
-          onClick={() => setPopup(false)}
-        >
+      <div className="w-full max-w-lg rounded-2xl border border-papier-200 bg-white p-6 shadow-xl shadow-acier-900/5 sm:p-10">
+        <span className="volta-eyebrow block text-btp-600">
+          <span aria-hidden className="mr-2 inline-block h-4 w-1 rounded-sm bg-btp-500 align-middle" />
+          Créer un compte
+        </span>
+        <h1 className="volta-display mt-2 text-3xl text-acier-900 sm:text-4xl">Rejoignez VOLTA</h1>
+
+        {popup && (
           <div
             role="alertdialog"
-            aria-modal="true"
             aria-labelledby="popup-garde-titre"
             aria-describedby="popup-garde-texte"
-            onClick={(e) => e.stopPropagation()}
-            className="volta-popup-in relative w-full max-w-md rounded-2xl border border-amber-200 bg-white p-5 shadow-2xl"
+            className="volta-popup-in relative mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 pr-10 shadow-lg shadow-amber-900/10"
           >
             <button
               type="button"
               onClick={() => setPopup(false)}
-              aria-label="Fermer"
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-papier-500 hover:bg-papier-100"
+              aria-label="Fermer le message"
+              className="absolute right-2 top-2 rounded-lg p-1.5 text-amber-700 transition hover:bg-amber-100"
             >
-              <X size={18} aria-hidden />
+              <X size={16} aria-hidden />
             </button>
-            <div className="flex gap-3 pr-6">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700">
-                <BookmarkCheck size={20} aria-hidden />
+            <div className="flex gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-amber-600 shadow-sm">
+                <BookmarkCheck size={18} aria-hidden />
               </span>
               <div>
-                <p id="popup-garde-titre" className="font-bold text-acier-900">
+                <p id="popup-garde-titre" className="text-sm font-bold text-acier-900">
                   Votre demande est gardée
                 </p>
-                <p id="popup-garde-texte" className="mt-1 text-sm leading-relaxed text-papier-700">
+                <p id="popup-garde-texte" className="mt-0.5 text-sm leading-relaxed text-amber-900">
                   Créez votre compte (ou connectez-vous) : vous reviendrez aussitôt à votre demande
                   pour la valider.
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              autoFocus
-              onClick={() => setPopup(false)}
-              className="mt-5 w-full rounded-xl bg-btp-500 py-3 text-sm font-bold text-white transition hover:bg-btp-600"
-            >
-              J’ai compris
-            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="w-full max-w-md rounded-2xl border border-papier-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="volta-display text-3xl text-acier-900">Créer un compte</h1>
-        <p className="mt-2 text-sm text-papier-600">
+        <p className="mt-4 text-sm leading-relaxed text-papier-600">
           Quelques informations suffisent. Un code de confirmation vous sera envoyé par e-mail.
         </p>
 
