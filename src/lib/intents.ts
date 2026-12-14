@@ -273,19 +273,14 @@ export const FALLBACK_INTENT_ICON = ClipboardList
  * ne se deduit d'aucun champ.
  */
 export const PARCOURS_ACCUEIL: IntentId[] = [
-  // Louer et mettre en location se touchent : ce sont les deux faces d'un même
-  // parc, et le détenteur d'engins se reconnaît dès la deuxième carte au lieu
-  // de descendre jusqu'à la dernière, ce qu'il ne faisait pas.
-  'RENT_EQUIPMENT',
-  'BUY_EQUIPMENT',
+  // Ordre demandé le 14/12/2026 : la flotte et le projet de construction
+  // ouvrent la grille, louer et mettre en location la ferment.
+  'FLEET_NEED',
+  'BUILD_BASE_LIFE',
   'FIND_TECHNICIAN',
   'TRAIN_TEAM',
   'BUY_PARTS',
-  // La fin de la grille va du plus ponctuel au plus engageant : entretenir une
-  // machine, composer une flotte, bâtir. La flotte est entre les deux parce
-  // qu'elle tient des deux — c'est déjà un projet, ce n'est pas encore un
-  // chantier.
   'MAINTAIN_EQUIPMENT',
-  'FLEET_NEED',
-  'BUILD_BASE_LIFE',
+  'RENT_EQUIPMENT',
+  'BUY_EQUIPMENT',
 ]
