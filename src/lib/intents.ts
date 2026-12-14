@@ -161,7 +161,7 @@ export const INTENTS: Intent[] = [
   },
   {
     id: 'FIND_TECHNICIAN',
-    title: 'Besoin de techniciens ou d’opérateurs ?',
+    title: 'Besoin de techniciens ou d’opérateurs qualifiés ?',
     description:
       'Des profils vérifiés, testés et sélectionnés par l’équipe VOLTA.',
     cta: 'Décrivez votre besoin : nous vous proposons le profil adapté.',

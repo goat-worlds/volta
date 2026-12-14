@@ -522,7 +522,7 @@ const PIECES: Journey = {
 const TECHNICIAN: Journey = {
   intent: 'FIND_TECHNICIAN',
   kind: 'TECHNICIAN',
-  title: 'Besoin de techniciens ou d’opérateurs ?',
+  title: 'Besoin de techniciens ou d’opérateurs qualifiés ?',
   subtitle:
     'Nos profils sont vérifiés, testés et sélectionnés par VOLTA avant de vous être proposés.',
   promise:
