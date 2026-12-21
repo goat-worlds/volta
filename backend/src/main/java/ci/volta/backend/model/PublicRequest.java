@@ -177,6 +177,33 @@ public class PublicRequest {
      */
     public String orderedAt;
 
+    /*
+     * Le prix d'une commande passée depuis la fiche d'un engin du catalogue.
+     *
+     * Copié au moment de la commande et jamais recalculé : si le fournisseur
+     * change son tarif demain, la commande d'hier garde le prix sur lequel le
+     * client s'est engagé. Le bon de commande, le contrat et les e-mails lisent
+     * ces colonnes, jamais le catalogue.
+     *
+     * Toutes nulles pour une demande chiffrée à la main (parcours libre) et
+     * pour les demandes antérieures à ce mécanisme.
+     */
+
+    /** Prix unitaire de l'engin au catalogue à l'instant de la commande, en FCFA. */
+    public Long unitPriceSnapshot;
+    /** Unité du prix unitaire : « DAY ». */
+    public String priceUnit;
+    /** Nombre de jours facturés, bornes incluses. */
+    public Integer durationDays;
+    /** Nombre d'engins commandés. */
+    public Integer orderQuantity;
+    /** Prix unitaire × durée × quantité. */
+    public Long subtotalAmount;
+    /** Frais ajoutés au sous-total (transport…) ; 0 par défaut. */
+    public Long extraFees;
+    /** Ce que le client paie : sous-total + frais. Égal à {@code offerAmount}. */
+    public Long totalAmount;
+
     public String createdAt;
     public String updatedAt;
 }

@@ -76,7 +76,9 @@ public class PublicRequestService {
                                         /** Rendez-vous fixé par VOLTA : c'est ce que le candidat vient lire. */
                                         String meetingAt, String meetingNote,
                                         /** Orientation décidée après les rencontres. */
-                                        String orientation) {
+                                        String orientation,
+                                        /** Le prix figé d'une commande au catalogue ; nul sinon. */
+                                        PriceBreakdown pricing) {
     }
 
     public record AttachmentMeta(String id, String fieldName, String originalName,
@@ -105,13 +107,15 @@ public class PublicRequestService {
                             /** Le prix proposé au client, s'il a été chiffré. */
                             Long offerAmount,
                             /** Quand le client a passé commande ; nul sinon. */
-                            String orderedAt) {
+                            String orderedAt,
+                            /** Le prix figé d'une commande au catalogue ; nul sinon. */
+                            PriceBreakdown pricing) {
         static AdminView of(PublicRequest r) {
             return new AdminView(r.id, r.reference, r.kind, r.intent, r.subject,
                     new ContactInput(r.contactName, r.contactCompany, r.contactPhone, r.contactEmail, r.contactCity),
                     r.location, r.status, r.priority, r.ownerId, r.payload, r.notes,
                     r.createdUserId, r.createdAt, r.updatedAt, r.meetingAt, r.meetingNote, r.orientation,
-                    r.supplierId, r.offerAmount, r.orderedAt);
+                    r.supplierId, r.offerAmount, r.orderedAt, PriceBreakdown.of(r));
         }
     }
 
@@ -327,6 +331,9 @@ public class PublicRequestService {
     private ci.volta.backend.messaging.TransactionEmails emails;
     @org.springframework.beans.factory.annotation.Autowired
     private ci.volta.backend.contract.ContractService bookingContracts;
+    /** Le catalogue, d'où vient le prix d'une commande passée depuis une fiche d'engin. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.repository.EquipmentRepository equipments;
 
     public CreateRequestReceipt createRequest(CreateRequestInput in) {
         if (in == null || blank(in.kind()) || blank(in.intent()) || blank(in.subject())) {
@@ -373,6 +380,13 @@ public class PublicRequestService {
         String now = Instant.now().toString();
         r.createdAt = now;
         r.updatedAt = now;
+        if (priceFromCatalogue(r)) {
+            // Commander depuis une fiche, c'est commander : il n'y a pas de
+            // proposition à attendre, le prix est celui du catalogue.
+            r.orderedAt = now;
+            trace(r, "Commande au prix catalogue : " + r.unitPriceSnapshot + " FCFA / jour × "
+                    + r.durationDays + " j × " + r.orderQuantity + " = " + r.totalAmount + " FCFA");
+        }
         r = requests.save(r);
 
         storeAttachments(r.id, in.attachments());
@@ -386,6 +400,103 @@ public class PublicRequestService {
 
         return new CreateRequestReceipt(r.id, r.reference, r.trackingToken,
                 TrackingTokens.trackingCode(r.reference, r.trackingToken), r.status, r.createdAt);
+    }
+
+    /** Unité du prix catalogue : la journée. */
+    public static final String PRICE_UNIT_DAY = "DAY";
+    /** Au-delà, ce n'est plus une location qu'on commande en un clic. */
+    static final int MAX_ORDER_DAYS = 366;
+    static final int MAX_ORDER_QUANTITY = 50;
+
+    /**
+     * Le détail du prix d'une commande au catalogue, tel qu'il a été figé.
+     * Nul pour une demande chiffrée à la main.
+     */
+    public record PriceBreakdown(long unitPrice, String unit, int durationDays, int quantity,
+                                 long subtotal, long extraFees, long total) {
+        static PriceBreakdown of(PublicRequest r) {
+            if (r.unitPriceSnapshot == null || r.totalAmount == null) return null;
+            return new PriceBreakdown(r.unitPriceSnapshot, r.priceUnit,
+                    r.durationDays == null ? 1 : r.durationDays,
+                    r.orderQuantity == null ? 1 : r.orderQuantity,
+                    r.subtotalAmount == null ? r.totalAmount : r.subtotalAmount,
+                    r.extraFees == null ? 0 : r.extraFees, r.totalAmount);
+        }
+    }
+
+    /**
+     * Fige le prix d'une location commandée depuis la fiche d'un engin.
+     *
+     * Le prix vient du catalogue, côté serveur : un montant envoyé par le
+     * navigateur ne serait qu'une suggestion du client. Il est copié dans la
+     * demande — prix unitaire, durée, quantité, sous-total, frais, total — et
+     * ne sera plus jamais relu dans le catalogue.
+     *
+     * @return {@code true} si la demande porte désormais un prix ferme ;
+     *         {@code false} si elle reste à chiffrer (parcours libre, engin sans
+     *         prix).
+     */
+    boolean priceFromCatalogue(PublicRequest r) {
+        if (!"RENT_EQUIPMENT".equals(r.intent) || equipments == null) return false;
+        String equipmentId = valeur(r, "equipmentId");
+        if (blank(equipmentId)) return false;
+        ci.volta.backend.model.Equipment e = equipments.findById(equipmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cet engin n'existe pas ou plus au catalogue."));
+        if (!"PUBLISHED".equals(e.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cet engin n'est plus disponible à la location.");
+        }
+        if (e.pricePerDay <= 0) return false;
+
+        LocalDate debut;
+        LocalDate fin;
+        try {
+            debut = LocalDate.parse(valeur(r, "startDate"));
+            fin = LocalDate.parse(valeur(r, "endDate"));
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Indiquez une date de début et une date de fin valides.");
+        }
+        if (fin.isBefore(debut)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin précède la date de début.");
+        }
+        long jours = java.time.temporal.ChronoUnit.DAYS.between(debut, fin) + 1;
+        if (jours > MAX_ORDER_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Une commande en ligne couvre au plus " + MAX_ORDER_DAYS + " jours : contactez VOLTA.");
+        }
+        int quantite;
+        try {
+            quantite = blank(valeur(r, "quantity")) ? 1 : Integer.parseInt(valeur(r, "quantity"));
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantité invalide.");
+        }
+        if (quantite < 1 || quantite > MAX_ORDER_QUANTITY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La quantité va de 1 à " + MAX_ORDER_QUANTITY + ".");
+        }
+
+        long sousTotal = Math.multiplyExact(Math.multiplyExact(e.pricePerDay, jours), (long) quantite);
+        r.unitPriceSnapshot = e.pricePerDay;
+        r.priceUnit = PRICE_UNIT_DAY;
+        r.durationDays = (int) jours;
+        r.orderQuantity = quantite;
+        r.subtotalAmount = sousTotal;
+        r.extraFees = 0L;
+        r.totalAmount = sousTotal + r.extraFees;
+        r.offerAmount = r.totalAmount;
+        // Ce que lisent les e-mails et les PDF qui affichent le formulaire tel quel.
+        r.payload.put("quantity", String.valueOf(quantite));
+        r.payload.put("duration", jours + (jours > 1 ? " jours" : " jour"));
+        if (blank(valeur(r, "equipmentType"))) r.payload.put("equipmentType", e.name);
+        return true;
+    }
+
+    /** Une commande au prix catalogue : il ne reste qu'à l'accepter ou la refuser. */
+    static boolean prixFige(PublicRequest r) {
+        return r.unitPriceSnapshot != null && r.totalAmount != null;
     }
 
     /** Code saisi et accepté : la demande entre dans le flux, exactement comme un dépôt sans vérification. */
@@ -406,7 +517,9 @@ public class PublicRequestService {
     }
 
     private void announce(PublicRequest r) {
-        notify(CurrentUser.ROLE_ADMIN, "Nouvelle demande : " + r.subject + " (" + r.reference + ")");
+        notify(CurrentUser.ROLE_ADMIN, (prixFige(r) ? "Nouvelle commande : " : "Nouvelle demande : ")
+                + r.subject + " (" + r.reference + ")"
+                + (prixFige(r) ? " — " + r.totalAmount + " FCFA" : ""));
         // Accusé de réception au déposant (même sans code de vérification) et
         // copie à l'équipe VOLTA, avec ses coordonnées et le lien vers la console.
         if (emails != null) {
@@ -470,7 +583,8 @@ public class PublicRequestService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Aucune demande à cette référence."));
         return new PublicRequestTracking(r.reference, r.subject, r.location, r.status, r.priority,
-                r.createdAt, r.updatedAt, r.intent, r.meetingAt, r.meetingNote, r.orientation);
+                r.createdAt, r.updatedAt, r.intent, r.meetingAt, r.meetingNote, r.orientation,
+                PriceBreakdown.of(r));
     }
 
     // ------------------------------------------------------------------
@@ -496,10 +610,13 @@ public class PublicRequestService {
                                 Long offerAmount,
                                 String trackingToken,
                                 /** Quand le client a passé commande ; nul sinon. */
-                                String orderedAt) {
+                                String orderedAt,
+                                /** Le prix figé d'une commande au catalogue ; nul sinon. */
+                                PriceBreakdown pricing) {
         static MyRequestView of(PublicRequest r) {
             return new MyRequestView(r.id, r.reference, r.kind, r.intent, r.subject, r.location,
-                    r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken, r.orderedAt);
+                    r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken, r.orderedAt,
+                    PriceBreakdown.of(r));
         }
     }
 
@@ -611,6 +728,10 @@ public class PublicRequestService {
         if (!admin && !destinataire) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Cette demande ne vous a pas été transmise");
+        }
+        if (prixFige(r)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le prix de cette commande est celui du catalogue : acceptez-la ou refusez-la");
         }
         if (amount == null || amount <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -734,6 +855,47 @@ public class PublicRequestService {
     }
 
     /**
+     * VOLTA accepte une commande passée au prix catalogue.
+     *
+     * Le responsable ne chiffre rien : il dit oui ou non. Le prix reste celui
+     * figé à la commande. Accepter ouvre la réservation, comme une proposition
+     * acceptée par le client, et envoie au client la confirmation, son contrat
+     * et son bon de commande, tous au même montant.
+     */
+    @Transactional
+    public AdminView acceptOrder(String id, String note) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        PublicRequest r = load(id);
+        if (!prixFige(r) || r.orderedAt == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette demande n'est pas une commande au prix catalogue");
+        }
+        if (r.rentalRequestId != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande a déjà été acceptée");
+        }
+        if (!RequestWorkflow.RECEIVED.equals(r.status) && !RequestWorkflow.QUALIFYING.equals(r.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette commande n'attend plus de décision");
+        }
+        RequestWorkflow.checkTransition(r.status, RequestWorkflow.VALIDATED);
+        r.status = RequestWorkflow.VALIDATED;
+        RentalRequest reservation = ouvrirReservation(r);
+        r.rentalRequestId = reservation.id;
+        trace(r, "Commande acceptée par VOLTA à " + r.totalAmount + " FCFA — réservation "
+                + reservation.reference + (blank(note) ? "" : " — " + note.trim()));
+        r = requests.save(r);
+
+        notifyUser(r.clientId, CurrentUser.ROLE_CLIENT,
+                "Votre commande " + r.reference + " est acceptée par VOLTA");
+        audit.record("REQUEST_ORDER_ACCEPTED", "REQUEST", r.id, r.reference, String.valueOf(r.totalAmount));
+        if (bookingContracts != null) {
+            bookingContracts.publicRequestValidated(r.id);
+            bookingContracts.publicRequestOrdered(r.id);
+        }
+        return AdminView.of(r);
+    }
+
+    /**
      * Le client passe commande, après avoir accepté la proposition.
      *
      * Accepter dit « ce prix me convient » ; commander dit « allez-y ». C'est
@@ -824,7 +986,10 @@ public class PublicRequestService {
         // lise seule : sans eux, il faudrait rouvrir la demande pour savoir
         // sur quoi les parties se sont entendues.
         reservation.comment = "Demande " + r.reference + " — " + r.subject
-                + " — " + r.offerAmount + " FCFA accepté le " + today();
+                + (prixFige(r)
+                    ? " — " + r.unitPriceSnapshot + " FCFA / jour × " + r.durationDays + " j × "
+                        + r.orderQuantity + " = " + r.totalAmount + " FCFA (prix catalogue), accepté le "
+                    : " — " + r.offerAmount + " FCFA accepté le ") + today();
         reservation.status = RentalWorkflow.CONFIRMED;
         reservation.createdAt = today();
         reservation.updatedAt = today();
@@ -1073,7 +1238,7 @@ public class PublicRequestService {
                 new ContactInput("Client VOLTA", "Client VOLTA", "", "", v.contact().city()),
                 v.location(), v.status(), v.priority(), null, v.payload(), "",
                 null, v.createdAt(), v.updatedAt(), null, null, null,
-                v.supplierId(), v.offerAmount(), v.orderedAt());
+                v.supplierId(), v.offerAmount(), v.orderedAt(), v.pricing());
     }
 
     /** Vrai si la demande est celle de ce compte — par le lien, le courriel ou le numéro. */

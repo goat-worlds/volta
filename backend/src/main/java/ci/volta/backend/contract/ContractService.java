@@ -178,8 +178,12 @@ public class ContractService {
         for (ContractData.Line l : lines) {
             if (!"Statut".equals(l.label())) d.details.add(l);
         }
+        boolean catalogue = r.unitPriceSnapshot != null && r.totalAmount != null;
+        boolean acceptee = r.rentalRequestId != null;
         d.detail("Commande passée le", r.orderedAt == null ? null : Formats.dayTime(r.orderedAt))
-         .detail("Statut", "Proposition acceptée, commande passée par le client");
+         .detail("Statut", !catalogue ? "Proposition acceptée, commande passée par le client"
+                 : acceptee ? "Commande au prix catalogue, acceptée par VOLTA"
+                 : "Commande au prix catalogue, en attente d'acceptation par VOLTA");
         return d;
     }
 
@@ -188,12 +192,14 @@ public class ContractService {
         Built b = fromRequest(r);
         ContractData d = orderData(r);
         Pdf pdf = orderForm(r);
-        emails.send("order.public_request", "VOLTA | Commande " + r.reference + " reçue", b.contact,
+        boolean acceptee = r.unitPriceSnapshot != null && r.rentalRequestId != null;
+        emails.send(acceptee ? "order.public_request.accepted" : "order.public_request",
+                "VOLTA | Commande " + r.reference + (acceptee ? " acceptée" : " reçue"), b.contact,
                 "Suivre ma demande", b.clientUrl, b.consoleUrl, content -> {
                     if (d.amount != null) content.price(Formats.money(d.amount), d.amountNote);
                     for (ContractData.Line l : d.details) content.row(l.label(), l.value());
                     content.row("Bon de commande", pdf.fileName() + " (joint)");
-                }, "Commande reçue", List.of(new TransactionEmails.File(pdf.fileName(), pdf.bytes())));
+                }, acceptee ? "Commande acceptée" : "Commande reçue", List.of(new TransactionEmails.File(pdf.fileName(), pdf.bytes())));
         audit.record("ORDER_FORM_EMAILED", "REQUEST", r.id, r.reference, "client et équipe");
     }
 
@@ -373,14 +379,32 @@ public class ContractService {
         d.clientRccm = client == null ? null : client.rccm;
         d.amount = r.offerAmount;
         Equipment e = blank(payload(r, "equipmentId")) ? null : equipments.findById(payload(r, "equipmentId")).orElse(null);
+        boolean catalogue = r.unitPriceSnapshot != null && r.totalAmount != null;
         d.detail("Référence", r.reference)
          .detail("Objet", r.subject)
-         .detail("Engin", e != null ? e.name : payload(r, "equipmentType"))
-         .detail("Quantité", payload(r, "quantity"))
+         .detail("Engin", e != null ? e.name : !blank(payload(r, "equipmentName")) ? payload(r, "equipmentName") : payload(r, "equipmentType"))
          .detail("Dates", Formats.period(payload(r, "startDate"), payload(r, "endDate")))
-         .detail("Durée", payload(r, "duration"))
-         .detail("Lieu", r.location)
-         .detail("Statut", "Proposition acceptée par le client");
+         .detail("Lieu", r.location);
+        if (catalogue) {
+            // Le prix figé à la commande, jamais celui du catalogue d'aujourd'hui.
+            int jours = r.durationDays == null ? 1 : r.durationDays;
+            d.amount = r.totalAmount;
+            d.amountNote = Formats.money(r.unitPriceSnapshot) + " par jour × " + jours
+                    + (jours > 1 ? " jours" : " jour")
+                    + (r.orderQuantity != null && r.orderQuantity > 1 ? " × " + r.orderQuantity + " engins" : "")
+                    + " — prix catalogue figé à la commande";
+            d.detail("Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))
+             .detail("Durée", jours + (jours > 1 ? " jours" : " jour"))
+             .detail("Quantité", String.valueOf(r.orderQuantity == null ? 1 : r.orderQuantity))
+             .detail("Sous-total", Formats.money(r.subtotalAmount))
+             .detail("Frais supplémentaires", Formats.money(r.extraFees == null ? 0L : r.extraFees))
+             .detail("Total commande", Formats.money(r.totalAmount))
+             .detail("Statut", "Commande acceptée par VOLTA");
+        } else {
+            d.detail("Quantité", payload(r, "quantity"))
+             .detail("Durée", payload(r, "duration"))
+             .detail("Statut", "Proposition acceptée par le client");
+        }
         commonConditions(d, sale);
         return new Built(d, r.clientId, contact(r), RequestEmails.trackingLink(site, r),
                 emails.consoleLink("/admin/demandes", r.reference));

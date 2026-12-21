@@ -8,6 +8,7 @@ import ContractLink, { useContracts } from '../../components/contrat/ContractLin
 import { useToast } from '../../components/feedback/Toaster'
 import { orderRequest, respondToRequest, type MyRequestView } from '../../services/requests'
 import OrderFormLink from '../../components/contrat/OrderFormLink'
+import PriceTable from '../../components/requests/PriceTable'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { IntentId } from '../../types/domain'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
@@ -214,7 +215,12 @@ Indiquez brièvement pourquoi (facultatif).`,
                       Déposée le {fmtDay(d.createdAt)}
                       {d.location ? ` · ${d.location}` : ''}
                     </div>
-                    {d.offerAmount != null && (
+                    {d.pricing && (
+                      <div className="mt-2 max-w-sm">
+                        <PriceTable pricing={d.pricing} />
+                      </div>
+                    )}
+                    {d.offerAmount != null && !d.pricing && (
                       <div className="mt-1 text-sm font-semibold text-btp-700">
                         {fmtPrice(d.offerAmount)}
                         {d.status === 'QUOTE_SENT' && (

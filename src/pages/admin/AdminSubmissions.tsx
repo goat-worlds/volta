@@ -13,6 +13,7 @@ import { useStore } from '../../store/StoreContext'
 import { parcoursPour } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import ProofPanel from '../../components/requests/ProofPanel'
+import PriceTable from '../../components/requests/PriceTable'
 import { journeyFor } from '../../lib/journeys'
 import {
   PRIORITY_LABELS,
@@ -25,8 +26,10 @@ import {
 import {
   advanceRequest,
   canTransition,
+  acceptOrder,
   closeRequest,
   completeRequest,
+  refuseOrder,
   downloadAttachment,
   handleRequest,
   proposeOnRequest,
@@ -352,7 +355,7 @@ function DecisionBox({
   onError: (err: unknown) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [ouvert, setOuvert] = useState<'transmettre' | 'chiffrer' | 'cloturer' | null>(null)
+  const [ouvert, setOuvert] = useState<'transmettre' | 'chiffrer' | 'cloturer' | 'refuser' | null>(null)
   const [supplierId, setSupplierId] = useState('')
   const [montant, setMontant] = useState('')
   const [note, setNote] = useState('')
@@ -385,6 +388,13 @@ function DecisionBox({
   const fini = statut === 'DONE' || statut === 'CLOSED'
 
   const destinataire = suppliers.find((s) => s.id === request.supplierId)
+  /*
+   * Une commande passée depuis la fiche d'un engin arrive avec son prix,
+   * calculé depuis le catalogue et figé. Il n'y a rien à chiffrer ni à
+   * transmettre : VOLTA accepte ou refuse, sans toucher au montant.
+   */
+  const commande = request.pricing ?? null
+  const commandeEnAttente = commande != null && aLArrivee
 
   if (fini) {
     return (
@@ -413,7 +423,13 @@ function DecisionBox({
           elle, l'équipe devait déduire d'un statut si la balle était dans son
           camp ou dans celui d'un autre. */}
       <p className="mt-2 text-sm text-slate-600">
-        {aLArrivee && 'Cette demande vient d’arriver. Passez-la à un fournisseur, chiffrez-la vous-même, ou refermez-la.'}
+        {commandeEnAttente && (
+          <>
+            <strong>Nouvelle commande</strong> au prix catalogue. Acceptez-la ou refusez-la : le prix
+            est calculé automatiquement et ne se modifie pas.
+          </>
+        )}
+        {aLArrivee && !commande && 'Cette demande vient d’arriver. Passez-la à un fournisseur, chiffrez-la vous-même, ou refermez-la.'}
         {transmis && (
           <>
             Transmise à <strong>{destinataire?.company || destinataire?.name || 'un fournisseur'}</strong>.
@@ -430,11 +446,18 @@ function DecisionBox({
         {accepte && !request.orderedAt && 'Le client a accepté la proposition. On attend qu’il passe la commande.'}
         {accepte && request.orderedAt && (
           <>
-            <strong>Commande reçue</strong> le {fmtDay(request.orderedAt)}. La prestation peut démarrer.
+            <strong>{commande ? 'Commande acceptée' : 'Commande reçue'}</strong>
+            {commande ? '' : ` le ${fmtDay(request.orderedAt)}`}. La prestation peut démarrer.
           </>
         )}
         {enCours && 'La prestation est en cours.'}
       </p>
+
+      {commande && (
+        <div className="mt-3">
+          <PriceTable pricing={commande} />
+        </div>
+      )}
 
       {/* Les pièces, dès que la prestation court : c'est le moment où elles se
           produisent, et c'est leur absence qui bloquera la clôture. */}
@@ -445,13 +468,28 @@ function DecisionBox({
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {(aLArrivee || transmis) && (
+        {commandeEnAttente && (
+          <Button size="sm" tone="danger" disabled={busy} onClick={() => setOuvert('refuser')}>
+            <XCircle size={14} />
+            Refuser
+          </Button>
+        )}
+        {commandeEnAttente && (
+          <Button size="sm" tone="success" disabled={busy} onClick={() => void agir(() => acceptOrder(request.id))}>
+            <CheckCircle2 size={14} />
+            Accepter la commande
+          </Button>
+        )}
+        {commandeEnAttente && (
+          <OrderFormLink requestId={request.id} reference={request.reference} orderedAt={request.orderedAt} />
+        )}
+        {(aLArrivee || transmis) && !commande && (
           <Button size="sm" disabled={busy} onClick={() => setOuvert('transmettre')}>
             <Send size={14} />
             {transmis ? 'Transmettre à un autre' : 'Transmettre au fournisseur'}
           </Button>
         )}
-        {(aLArrivee || transmis) && (
+        {(aLArrivee || transmis) && !commande && (
           <Button size="sm" tone="secondary" disabled={busy} onClick={() => void agir(() => handleRequest(request.id))}>
             <Hand size={14} />
             Prendre en charge
@@ -478,7 +516,7 @@ function DecisionBox({
             Clôturer la prestation
           </Button>
         )}
-        {!accepte && !enCours && (
+        {!accepte && !enCours && !commandeEnAttente && (
           <Button size="sm" tone="danger" disabled={busy} onClick={() => setOuvert('cloturer')}>
             <XCircle size={14} />
             Clôturer
@@ -556,6 +594,35 @@ function DecisionBox({
               onClick={() => void agir(() => proposeOnRequest(request.id, Number(montant), note.trim() || undefined))}
             >
               {busy ? 'Envoi…' : 'Envoyer la proposition'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {ouvert === 'refuser' && (
+        <div className="mt-3 space-y-2 rounded-lg border border-red-200 bg-red-50 p-3">
+          <p className="text-sm text-red-900">
+            La commande sera refusée et le client prévenu par e-mail. Elle reste visible chez lui,
+            refusée — elle n’est pas supprimée.
+          </p>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder="Motif (facultatif), lu par le client"
+            className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+          />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" tone="secondary" onClick={fermer} disabled={busy}>
+              Annuler
+            </Button>
+            <Button
+              size="sm"
+              tone="danger"
+              disabled={busy}
+              onClick={() => void agir(() => refuseOrder(request.id, note.trim() || undefined))}
+            >
+              {busy ? 'Envoi…' : 'Refuser la commande'}
             </Button>
           </div>
         </div>

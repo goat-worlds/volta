@@ -828,7 +828,7 @@ public class VoltaService {
         }
         if (equipment.pricePerDay <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le prix affiché par heure est obligatoire et doit être supérieur à zéro");
+                    "Le prix affiché par jour est obligatoire et doit être supérieur à zéro");
         }
         if (equipment.location == null || equipment.location.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -852,7 +852,7 @@ public class VoltaService {
          */
         if (eq.priceFloor == null || eq.priceFloor <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le prix minimum par heure est obligatoire avant de soumettre l'engin à VOLTA");
+                    "Le prix minimum par jour est obligatoire avant de soumettre l'engin à VOLTA");
         }
         eq.status = "SUBMITTED";
         notify("ADMIN", eq.name + " soumis pour vérification");

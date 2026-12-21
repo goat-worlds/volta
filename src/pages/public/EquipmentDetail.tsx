@@ -9,6 +9,7 @@ import { useStore } from '../../store/StoreContext'
 import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brouillon'
 import { createRequest, type RequestReceipt } from '../../services/requests'
 import { RequestVerification } from '../../components/requests/RequestVerification'
+import PriceTable from '../../components/requests/PriceTable'
 import { Card, EmptyState, LevelBadge, Modal, fmtPrice } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import TechnicalSpecs from '../../components/equipment/TechnicalSpecs'
@@ -122,7 +123,7 @@ export default function EquipmentDetail() {
       const receipt = await createRequest({
         kind: 'RENTAL',
         intent: 'RENT_EQUIPMENT',
-        subject: `Devis location — ${eq.name}`,
+        subject: `Location — ${eq.name}`,
         location: eq.location,
         contact: {
           name: form.contactName,
@@ -147,8 +148,8 @@ export default function EquipmentDetail() {
       oublierBrouillon(cleBrouillon)
       if (receipt.status !== 'PENDING_VERIFICATION') {
         toast.success(
-          'Demande de devis envoyée',
-          `Votre référence : ${receipt.reference}. VOLTA qualifie votre demande et revient vers vous.`,
+          'Commande envoyée',
+          `Votre référence : ${receipt.reference}. VOLTA confirme votre commande et vous l’écrit par e-mail.`,
         )
       }
     } catch (err) {
@@ -173,21 +174,22 @@ export default function EquipmentDetail() {
   const aujourdHui = new Date().toISOString().slice(0, 10)
 
   /**
-   * L'estimation, à partir de la période saisie.
+   * Le prix de la commande, à partir de la période saisie.
    *
-   * Huit heures par jour : c'est la journée de chantier, et c'est sur elle que
-   * se facture une location. Compter vingt-quatre donnerait un chiffre que
-   * personne ne facture et qui ferait fuir avant la demande.
+   * Prix catalogue par jour × nombre de jours (bornes incluses) × quantité :
+   * exactement le calcul que fait le serveur, qui le refait de son côté et le
+   * fige dans la commande. Ce qui s'affiche ici est donc ce qui sera payé.
    *
-   * Nulle tant que la période n'est pas complète ou cohérente — une estimation
-   * calculée sur des dates inversées vaudrait moins que pas d'estimation.
+   * Nul tant que la période n'est pas complète ou cohérente.
    */
   const estimation = (() => {
     const debut = Date.parse(form.startDate)
     const fin = Date.parse(form.endDate)
     if (Number.isNaN(debut) || Number.isNaN(fin) || fin < debut) return null
     const jours = Math.round((fin - debut) / 86_400_000) + 1
-    return { jours, total: eq.pricePerDay * 8 * jours * Math.max(1, form.quantity) }
+    const quantite = Math.max(1, form.quantity)
+    const sousTotal = eq.pricePerDay * jours * quantite
+    return { jours, quantite, sousTotal, frais: 0, total: sousTotal }
   })()
 
   const lienWa = lienWhatsapp({
@@ -196,7 +198,7 @@ export default function EquipmentDetail() {
        manquent, sinon le message s'ouvre sur une répétition. */
     objet: eq.name.includes(eq.model) ? eq.name : `${eq.name} — ${eq.brand} ${eq.model}`,
     reference: eq.reference,
-    precision: `Tarif affiché : ${fmtPrice(eq.pricePerDay)} / heure`,
+    precision: `Tarif affiché : ${fmtPrice(eq.pricePerDay)} / jour`,
   })
 
   return (
@@ -245,17 +247,14 @@ export default function EquipmentDetail() {
             {cat?.name} · {eq.brand} {eq.model}
           </div>
 
-          {/* Le tarif, et ce qu'il est.
-
-              Le chiffre seul se lisait comme un prix ferme : un client qui
-              trouvait ensuite autre chose sur son devis se sentait trompé.
-              C'est la première proposition — le devis part de là. */}
+          {/* Le tarif est le prix de la commande : prix par jour × durée.
+              Il est copié dans la commande au moment où le client la passe. */}
           <div className="mt-3">
             <div className="text-2xl font-bold text-blue-700">
-              {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ heure</span>
+              {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ jour</span>
             </div>
             <p className="mt-0.5 text-xs text-papier-600">
-              Tarif de départ. Votre devis est établi sur la durée et le lieu du chantier.
+              Prix ferme : le total est calculé automatiquement sur vos dates.
             </p>
           </div>
 
@@ -332,7 +331,7 @@ export default function EquipmentDetail() {
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-3 font-semibold text-white transition hover:bg-blue-700"
             >
               <CalendarCheck size={17} aria-hidden />
-              Demander un devis — choisir mes dates
+              Commander — choisir mes dates
             </button>
             <a
               href={lienWa}
@@ -344,8 +343,7 @@ export default function EquipmentDetail() {
               Écrire sur WhatsApp
             </a>
             <p className="text-center text-xs text-papier-600">
-              Décrivez votre besoin en quelques champs. VOLTA le confronte à son réseau d’engins
-              vérifiés.
+              Choisissez vos dates : le total s’affiche avant l’envoi, VOLTA confirme la commande.
             </p>
           </div>
         </div>
@@ -364,7 +362,7 @@ export default function EquipmentDetail() {
           setModalOpen(false)
           setRecu(null)
         }}
-        title={recu ? 'Demande transmise' : `Demande de devis — ${eq.name}`}
+        title={recu ? 'Commande transmise' : `Commande — ${eq.name}`}
       >
         {recu && recu.status === 'PENDING_VERIFICATION' ? (
           <RequestVerification receipt={recu} onVerified={() => setRecu({ ...recu, status: 'RECEIVED' })} />
@@ -374,7 +372,9 @@ export default function EquipmentDetail() {
              qu'ici serait les perdre, car le serveur ne les redonne jamais. */
           <div className="grid gap-4 text-center">
             <p className="text-sm text-papier-700">
-              VOLTA qualifie votre demande et revient vers vous avec une proposition.
+              {estimation
+                ? `Commande de ${fmtPrice(estimation.total)} reçue. VOLTA la confirme et vous envoie la confirmation par e-mail.`
+                : 'Commande reçue. VOLTA la confirme et vous envoie la confirmation par e-mail.'}
             </p>
             <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-4">
               <span className="text-xs font-semibold uppercase tracking-widest text-papier-600">
@@ -397,7 +397,7 @@ export default function EquipmentDetail() {
         ) : (
         <form onSubmit={submit} className="grid gap-3">
           <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-            Votre demande est traitée par VOLTA. Pas besoin de compte : vos coordonnées suffisent.
+            Choisissez vos dates : le total est calculé au prix du catalogue. VOLTA confirme ensuite votre commande.
           </p>
           {/* Le calendrier ne propose pas le passé, et la fin ne précède pas
               le début : une période impossible part sinon au serveur, qui la
@@ -447,35 +447,20 @@ export default function EquipmentDetail() {
             />
           </div>
 
-          {/* L'estimation, dès que la période est saisie.
-              
-              Elle répond à la question qu'on se pose avant d'envoyer une
-              demande — « est-ce que c'est dans mes moyens ? » — et à laquelle
-              il fallait jusqu'ici attendre notre réponse. Elle n'engage
-              personne, et le dit : le tarif affiché est un départ, le devis
-              tient compte de la durée, du lieu et du transport.
-              
-              Huit heures par jour, qui est la journée de chantier. Compter
-              vingt-quatre donnerait un chiffre que personne ne facture. */}
+          {/* Le prix de la commande, dès que la période est saisie : c'est
+              celui que le serveur recalcule et fige, donc celui qui sera payé. */}
           {estimation && (
-            <div className="rounded-lg border border-btp-200 bg-btp-50 p-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-papier-600">
-                  Estimation indicative
-                </span>
-                <span className="text-lg font-bold text-btp-700">
-                  {fmtPrice(estimation.total)}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-papier-700">
-                {estimation.jours} jour{estimation.jours > 1 ? 's' : ''} × 8 h
-                {form.quantity > 1 ? ` × ${form.quantity} engins` : ''} au tarif affiché.
-              </p>
-              <p className="mt-1 text-xs text-papier-600">
-                Ce n’est pas un devis : le prix final tient compte du lieu, du transport et de
-                l’opérateur.
-              </p>
-            </div>
+            <PriceTable
+              pricing={{
+                unitPrice: eq.pricePerDay,
+                unit: 'DAY',
+                durationDays: estimation.jours,
+                quantity: estimation.quantite,
+                subtotal: estimation.sousTotal,
+                extraFees: estimation.frais,
+                total: estimation.total,
+              }}
+            />
           )}
           <div>
             <label className="mb-1 block text-xs font-medium text-papier-600">Message ou détails supplémentaires</label>
@@ -525,7 +510,9 @@ export default function EquipmentDetail() {
             {sending
               ? 'Envoi en cours…'
               : currentUser
-                ? 'Envoyer la demande de devis'
+                ? estimation
+                  ? `Commander pour ${fmtPrice(estimation.total)}`
+                  : 'Commander'
                 : 'Valider et créer mon compte'}
           </button>
         </form>

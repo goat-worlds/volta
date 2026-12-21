@@ -5,6 +5,7 @@ import { trackRequest, type RequestTrackingInfo } from '../../services/requests'
 import { trackPurchase } from '../../services/market'
 import { PARCOURS_ACHAT, badgeDe, parcoursPour } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
+import PriceTable from '../../components/requests/PriceTable'
 
 import { fmtPrice, CopyRef } from '../../components/ui'
 import type { PurchaseTracking } from '../../store/types'
@@ -220,6 +221,11 @@ export default function RequestTracking() {
                 <dd className="mt-1 text-acier-900">{PRIORITY_LABELS[request.priority]}</dd>
               </div>
             </dl>
+            {request.pricing && (
+              <div className="mt-5 border-t border-papier-100 pt-5">
+                <PriceTable pricing={request.pricing} />
+              </div>
+            )}
           </div>
 
           {/* La rencontre fixée par VOLTA, en tête : c'est ce que la personne

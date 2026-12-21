@@ -105,6 +105,8 @@ export interface RequestTrackingInfo {
   meetingNote?: string | null
   /** Orientation décidée après les rencontres, une fois prononcée. */
   orientation?: Orientation | null
+  /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
+  pricing?: PriceBreakdown | null
 }
 
 /** Suivi public : référence et secret remis au dépôt, l'avancement seulement. */
@@ -145,6 +147,23 @@ export interface AdminRequestView {
   offerAmount?: number | null
   /** Quand le client a passé commande ; null tant qu'il ne l'a pas fait. */
   orderedAt?: string | null
+  /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
+  pricing?: PriceBreakdown | null
+}
+
+/**
+ * Le prix d'une commande au catalogue, copié au moment de la commande.
+ * Jamais recalculé : si le tarif de l'engin change, la commande garde le sien.
+ */
+export interface PriceBreakdown {
+  /** Prix catalogue de l'engin, par jour, à l'instant de la commande. */
+  unitPrice: number
+  unit: 'DAY' | string
+  durationDays: number
+  quantity: number
+  subtotal: number
+  extraFees: number
+  total: number
 }
 
 export interface AttachmentMeta {
@@ -181,6 +200,14 @@ export const handleRequest = (id: string, note?: string) =>
 export const closeRequest = (id: string, note?: string) =>
   apiPost<AdminRequestView>(`/admin/requests/${id}/close`, { note })
 
+/** Refus d'une commande au prix catalogue : le client est prévenu avec le motif. */
+export const refuseOrder = (id: string, note?: string) =>
+  apiPost<AdminRequestView>(`/admin/requests/${id}/close`, { note, refus: true })
+
+/** VOLTA accepte une commande au prix catalogue, sans toucher au prix. */
+export const acceptOrder = (id: string, note?: string) =>
+  apiPost<AdminRequestView>(`/admin/requests/${id}/accept-order`, { note })
+
 /** Le prix : par VOLTA si elle a pris en charge, par le fournisseur si elle a transmis. */
 export const proposeOnRequest = (id: string, amount: number, note?: string) =>
   apiPost<AdminRequestView>(`/requests/${id}/propose`, { amount, note })
@@ -215,6 +242,8 @@ export interface MyRequestView {
   trackingToken: string
   /** Quand le client a passé commande ; null tant qu'il ne l'a pas fait. */
   orderedAt?: string | null
+  /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
+  pricing?: PriceBreakdown | null
 }
 
 /** Après avoir accepté, le client passe la commande : VOLTA la reçoit avec son bon de commande. */

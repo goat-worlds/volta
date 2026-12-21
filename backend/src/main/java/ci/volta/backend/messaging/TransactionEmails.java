@@ -116,7 +116,33 @@ public class TransactionEmails {
         return has(r.subject) ? r.subject : r.intent;
     }
 
+    /**
+     * Le détail d'une commande au prix catalogue, tel qu'il a été figé : les
+     * e-mails ne le recalculent jamais à partir du catalogue.
+     */
+    static void priceRows(EmailLayout.Content c, PublicRequest r) {
+        if (r.unitPriceSnapshot == null || r.totalAmount == null) return;
+        int jours = r.durationDays == null ? 1 : r.durationDays;
+        c.row("Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))
+         .row("Durée", jours + (jours > 1 ? " jours" : " jour"))
+         .row("Quantité", String.valueOf(r.orderQuantity == null ? 1 : r.orderQuantity))
+         .row("Sous-total", Formats.money(r.subtotalAmount))
+         .row("Frais supplémentaires", Formats.money(r.extraFees == null ? 0L : r.extraFees))
+         .row("Total commande", Formats.money(r.totalAmount));
+    }
+
     private static void requestRows(EmailLayout.Content c, PublicRequest r, String status) {
+        if (r.unitPriceSnapshot != null && r.totalAmount != null) {
+            c.price(Formats.money(r.totalAmount), "Total commande — prix calculé automatiquement");
+            c.row("Référence", r.reference)
+             .row("Objet", intentLabel(r))
+             .row("Engin", payload(r, "equipmentName") != null ? payload(r, "equipmentName") : payload(r, "equipmentType"))
+             .row("Dates", Formats.period(payload(r, "startDate"), payload(r, "endDate")))
+             .row("Lieu", r.location);
+            priceRows(c, r);
+            c.row("Statut", status);
+            return;
+        }
         c.row("Référence", r.reference)
          .row("Objet", intentLabel(r))
          .row("Engin", payload(r, "equipmentType"))
@@ -137,9 +163,12 @@ public class TransactionEmails {
     }
 
     public void requestReceived(PublicRequest r) {
-        send("request.received", "VOLTA | Demande " + r.reference + " reçue", Contact.of(r),
+        boolean commande = r.unitPriceSnapshot != null && r.totalAmount != null;
+        send(commande ? "order.received" : "request.received",
+                "VOLTA | " + (commande ? "Nouvelle commande " : "Demande ") + r.reference + " reçue", Contact.of(r),
                 "Suivre ma demande", track(r), consoleLink("/admin/demandes", r.reference),
-                c -> requestRows(c, r, "Reçue"), "Demande reçue", List.of());
+                c -> requestRows(c, r, commande ? "Commande reçue, en attente d'acceptation par VOLTA" : "Reçue"),
+                commande ? "Nouvelle commande" : "Demande reçue", List.of());
     }
 
     public void requestQuoteSent(PublicRequest r) {

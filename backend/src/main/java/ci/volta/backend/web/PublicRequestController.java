@@ -91,6 +91,13 @@ public class PublicRequestController {
         return service.handle(id, body == null ? null : body.note());
     }
 
+    /** Commande au prix catalogue : VOLTA l'accepte telle quelle, sans toucher au prix. */
+    @PostMapping("/admin/requests/{id}/accept-order")
+    public PublicRequestService.AdminView acceptOrder(@PathVariable String id,
+                                                      @RequestBody(required = false) NoteBody body) {
+        return service.acceptOrder(id, body == null ? null : body.note());
+    }
+
     @PostMapping("/admin/requests/{id}/close")
     public PublicRequestService.AdminView close(@PathVariable String id,
                                                 @RequestBody(required = false) CloseBody body) {
