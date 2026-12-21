@@ -206,6 +206,15 @@ public class PublicRequest {
     /** Ce que le client paie : sous-total + frais. Égal à {@code offerAmount}. */
     public Long totalAmount;
 
+    /** Mode de gestion de l'engin au moment de la commande (VOLTA_MANAGED / SUPPLIER_MANAGED). */
+    public String managementMode;
+    /**
+     * Réponse du fournisseur à qui VOLTA a transmis la commande : ACCEPTED,
+     * REFUSED, ou nul tant qu'il n'a pas répondu.
+     */
+    public String supplierDecision;
+    public String supplierDecidedAt;
+
     public String createdAt;
     public String updatedAt;
 }

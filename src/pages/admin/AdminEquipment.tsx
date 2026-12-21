@@ -6,6 +6,7 @@ import InspectionReview from '../../components/Admin/InspectionReview'
 import EquipmentDecision from '../../components/Admin/EquipmentDecision'
 import type { Equipment } from '../../store/types'
 import { DocumentList } from '../../components/supplier/FileUploaders'
+import ManagementModeSelect from '../../components/Admin/ManagementModeSelect'
 
 /**
  * Les engins, rangés par qui doit agir.
@@ -218,6 +219,11 @@ export default function AdminEquipment() {
               <div><span className="text-slate-500">État déclaré :</span> {selected.declaredCondition}</div>
               <div><span className="text-slate-500">Prix / heure :</span> {fmtPrice(selected.pricePerDay)}</div>
             </div>
+            <ManagementModeSelect
+              key={selected.id}
+              equipment={selected}
+              ownerIsSupplier={users.find((u) => u.id === selected.supplierId)?.role === 'SUPPLIER'}
+            />
             <div className="text-sm">
               <span className="text-slate-500">Documents :</span>{' '}
               <DocumentList documents={selected.documents} />

@@ -109,13 +109,18 @@ public class PublicRequestService {
                             /** Quand le client a passé commande ; nul sinon. */
                             String orderedAt,
                             /** Le prix figé d'une commande au catalogue ; nul sinon. */
-                            PriceBreakdown pricing) {
+                            PriceBreakdown pricing,
+                            /** VOLTA_MANAGED ou SUPPLIER_MANAGED, pour une commande au catalogue. */
+                            String managementMode,
+                            /** ACCEPTED / REFUSED par le fournisseur, nul tant qu'il n'a pas répondu. */
+                            String supplierDecision) {
         static AdminView of(PublicRequest r) {
             return new AdminView(r.id, r.reference, r.kind, r.intent, r.subject,
                     new ContactInput(r.contactName, r.contactCompany, r.contactPhone, r.contactEmail, r.contactCity),
                     r.location, r.status, r.priority, r.ownerId, r.payload, r.notes,
                     r.createdUserId, r.createdAt, r.updatedAt, r.meetingAt, r.meetingNote, r.orientation,
-                    r.supplierId, r.offerAmount, r.orderedAt, PriceBreakdown.of(r));
+                    r.supplierId, r.offerAmount, r.orderedAt, PriceBreakdown.of(r),
+                    r.managementMode, r.supplierDecision);
         }
     }
 
@@ -480,18 +485,10 @@ public class PublicRequestService {
                     "La quantité va de 1 à " + MAX_ORDER_QUANTITY + ".");
         }
 
-        // Le prix catalogue est à l'heure : le client indique ses heures,
-        // huit par jour à défaut, jamais plus que la période n'en contient.
-        long heures;
-        try {
-            heures = blank(valeur(r, "hours")) ? jours * HOURS_PER_DAY : Long.parseLong(valeur(r, "hours"));
-        } catch (NumberFormatException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nombre d'heures invalide.");
-        }
-        if (heures < 1 || heures > jours * 24) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le nombre d'heures va de 1 à " + (jours * 24) + " sur cette période.");
-        }
+        // Le prix catalogue est à l'heure, sur une journée de chantier de huit
+        // heures. Le client ne choisit pas ses heures : un nombre envoyé par
+        // le navigateur est ignoré.
+        long heures = jours * HOURS_PER_DAY;
 
         long sousTotal = Math.multiplyExact(Math.multiplyExact(e.pricePerDay, heures), (long) quantite);
         r.unitPriceSnapshot = e.pricePerDay;
@@ -508,6 +505,7 @@ public class PublicRequestService {
         r.payload.put("hours", String.valueOf(heures));
         r.payload.put("duration", heures + " h sur " + jours + (jours > 1 ? " jours" : " jour"));
         if (blank(valeur(r, "equipmentType"))) r.payload.put("equipmentType", e.name);
+        r.managementMode = modeDeGestion(e);
         return true;
     }
 
@@ -516,6 +514,36 @@ public class PublicRequestService {
         boolean heure = PRICE_UNIT_HOUR.equals(r.priceUnit);
         return r.unitPriceSnapshot + (heure ? " FCFA / h × " + r.durationHours + " h" : " FCFA / jour × " + r.durationDays + " j")
                 + " × " + r.orderQuantity + " = " + r.totalAmount + " FCFA";
+    }
+
+    public static final String VOLTA_MANAGED = "VOLTA_MANAGED";
+    public static final String SUPPLIER_MANAGED = "SUPPLIER_MANAGED";
+    public static final String SUPPLIER_ACCEPTED = "ACCEPTED";
+    public static final String SUPPLIER_REFUSED = "REFUSED";
+
+    /** Le mode de l'engin, ou celui qu'on en déduit pour une fiche qui n'en a pas. */
+    String modeDeGestion(ci.volta.backend.model.Equipment e) {
+        if (VOLTA_MANAGED.equals(e.managementMode) || SUPPLIER_MANAGED.equals(e.managementMode)) {
+            return e.managementMode;
+        }
+        boolean fournisseur = !blank(e.supplierId) && users.findById(e.supplierId)
+                .map(u -> CurrentUser.ROLE_SUPPLIER.equalsIgnoreCase(u.role)).orElse(false);
+        return fournisseur ? SUPPLIER_MANAGED : VOLTA_MANAGED;
+    }
+
+    /** L'administration fixe le mode de gestion d'un engin. */
+    @Transactional
+    public ci.volta.backend.model.Equipment setManagementMode(String equipmentId, String mode) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        if (!VOLTA_MANAGED.equals(mode) && !SUPPLIER_MANAGED.equals(mode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mode de gestion inconnu : " + mode);
+        }
+        ci.volta.backend.model.Equipment e = equipments.findById(equipmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Engin introuvable"));
+        e.managementMode = mode;
+        e = equipments.save(e);
+        audit.record("EQUIPMENT_MANAGEMENT_MODE", "EQUIPMENT", e.id, e.reference, mode);
+        return e;
     }
 
     /** Une commande au prix catalogue : il ne reste qu'à l'accepter ou la refuser. */
@@ -879,6 +907,86 @@ public class PublicRequestService {
     }
 
     /**
+     * VOLTA transmet une commande au prix catalogue au fournisseur de l'engin.
+     *
+     * Le destinataire n'est pas choisi : c'est le propriétaire de la machine
+     * commandée. Le prix ne bouge pas ; le fournisseur dit seulement s'il peut
+     * honorer la commande.
+     */
+    @Transactional
+    public AdminView transmitOrder(String id, String note) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        PublicRequest r = load(id);
+        if (!prixFige(r) || r.orderedAt == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette demande n'est pas une commande au prix catalogue");
+        }
+        if (!RequestWorkflow.RECEIVED.equals(r.status) && !RequestWorkflow.QUALIFYING.equals(r.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande n'attend plus de décision");
+        }
+        ci.volta.backend.model.Equipment e = equipments == null ? null
+                : equipments.findById(valeur(r, "equipmentId")).orElse(null);
+        UserAccount supplier = e == null || blank(e.supplierId) ? null : users.findById(e.supplierId).orElse(null);
+        if (supplier == null || !CurrentUser.ROLE_SUPPLIER.equalsIgnoreCase(supplier.role)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cet engin n'a pas de fournisseur partenaire : VOLTA doit gérer la commande");
+        }
+        RequestWorkflow.checkTransition(r.status, RequestWorkflow.SEARCHING);
+        r.supplierId = supplier.id;
+        r.supplierDecision = null;
+        r.supplierDecidedAt = null;
+        r.status = RequestWorkflow.SEARCHING;
+        trace(r, "Commande transmise au fournisseur " + supplier.name + (blank(note) ? "" : " — " + note.trim()));
+        r = requests.save(r);
+
+        notifyUser(supplier.id, CurrentUser.ROLE_SUPPLIER,
+                "Commande à confirmer : " + r.subject + " (" + r.reference + ") — " + r.totalAmount + " FCFA");
+        audit.record("REQUEST_ORDER_TRANSMITTED", "REQUEST", r.id, r.reference, "vers " + supplier.name);
+        if (emails != null) emails.orderToSupplier(r, supplier);
+        return AdminView.of(r);
+    }
+
+    /**
+     * Le fournisseur confirme ou refuse la commande qu'on lui a transmise.
+     *
+     * Confirmer ne confirme rien au client : VOLTA valide ensuite. Refuser
+     * rend la commande à VOLTA, qui peut la gérer elle-même ou la refuser.
+     */
+    @Transactional
+    public AdminView supplierRespond(String id, boolean accepted, String motif) {
+        UserAccount me = currentUser.requireRole(CurrentUser.ROLE_SUPPLIER);
+        PublicRequest r = load(id);
+        if (r.supplierId == null || !r.supplierId.equals(me.id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette commande ne vous a pas été transmise");
+        }
+        if (!prixFige(r) || !RequestWorkflow.SEARCHING.equals(r.status) || r.supplierDecision != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande n'attend pas votre réponse");
+        }
+        String now = Instant.now().toString();
+        r.supplierDecidedAt = now;
+        if (accepted) {
+            r.supplierDecision = SUPPLIER_ACCEPTED;
+            trace(r, "Commande confirmée par le fournisseur " + me.name);
+        } else {
+            r.supplierDecision = SUPPLIER_REFUSED;
+            // Rendue à VOLTA : un cran en arrière, et le fournisseur ne la voit plus.
+            r.status = RequestWorkflow.QUALIFYING;
+            r.supplierId = null;
+            trace(r, "Commande refusée par le fournisseur " + me.name
+                    + (blank(motif) ? "" : " : " + motif.trim()));
+        }
+        AdminView vue = AdminView.of(r);
+        r = requests.save(r);
+
+        notify(CurrentUser.ROLE_ADMIN, (accepted ? "Fournisseur OK — à valider : " : "Fournisseur a refusé : ")
+                + r.reference);
+        audit.record(accepted ? "REQUEST_SUPPLIER_ACCEPTED" : "REQUEST_SUPPLIER_REFUSED", "REQUEST",
+                r.id, r.reference, me.name);
+        if (emails != null) emails.supplierAnsweredOrder(r, me, accepted, blank(motif) ? null : motif.trim());
+        return sansIdentiteDuClient(vue);
+    }
+
+    /**
      * VOLTA accepte une commande passée au prix catalogue.
      *
      * Le responsable ne chiffre rien : il dit oui ou non. Le prix reste celui
@@ -897,7 +1005,13 @@ public class PublicRequestService {
         if (r.rentalRequestId != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande a déjà été acceptée");
         }
-        if (!RequestWorkflow.RECEIVED.equals(r.status) && !RequestWorkflow.QUALIFYING.equals(r.status)) {
+        boolean chezLeFournisseur = RequestWorkflow.SEARCHING.equals(r.status);
+        if (chezLeFournisseur && !SUPPLIER_ACCEPTED.equals(r.supplierDecision)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le fournisseur n'a pas encore confirmé cette commande");
+        }
+        if (!chezLeFournisseur && !RequestWorkflow.RECEIVED.equals(r.status)
+                && !RequestWorkflow.QUALIFYING.equals(r.status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cette commande n'attend plus de décision");
         }
@@ -905,7 +1019,9 @@ public class PublicRequestService {
         r.status = RequestWorkflow.VALIDATED;
         RentalRequest reservation = ouvrirReservation(r);
         r.rentalRequestId = reservation.id;
-        trace(r, "Commande acceptée par VOLTA à " + r.totalAmount + " FCFA — réservation "
+        trace(r, (chezLeFournisseur ? "Commande validée par VOLTA après confirmation du fournisseur, à "
+                        : "Commande acceptée par VOLTA, gérée par VOLTA, à ")
+                + r.totalAmount + " FCFA — réservation "
                 + reservation.reference + (blank(note) ? "" : " — " + note.trim()));
         r = requests.save(r);
 
@@ -1261,7 +1377,8 @@ public class PublicRequestService {
                 new ContactInput("Client VOLTA", "Client VOLTA", "", "", v.contact().city()),
                 v.location(), v.status(), v.priority(), null, v.payload(), "",
                 null, v.createdAt(), v.updatedAt(), null, null, null,
-                v.supplierId(), v.offerAmount(), v.orderedAt(), v.pricing());
+                v.supplierId(), v.offerAmount(), v.orderedAt(), v.pricing(),
+                v.managementMode(), v.supplierDecision());
     }
 
     /** Vrai si la demande est celle de ce compte — par le lien, le courriel ou le numéro. */

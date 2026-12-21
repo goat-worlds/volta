@@ -1,3 +1,5 @@
+import { useLiveResource } from './useLiveResource'
+import { attendFournisseur, attendVolta, type AdminRequestView } from '../services/requests'
 import { useMemo } from 'react'
 import { useStore } from './StoreContext'
 import type { Role } from './types'
@@ -22,6 +24,12 @@ export function useShellBadges(role: Role): Record<string, number> {
     currentUser, equipment, inspections, rentalRequests, myQuoteRequests, myQuotes,
   } = useStore()
 
+  // Les demandes et commandes du centre unique : ce qui attend une décision.
+  const { data: demandesAdmin } = useLiveResource<AdminRequestView[]>(role === 'ADMIN' ? '/admin/requests' : null)
+  const { data: demandesFournisseur } = useLiveResource<AdminRequestView[]>(
+    role === 'SUPPLIER' ? '/supplier/requests' : null,
+  )
+
   return useMemo(() => {
     const counts: Record<string, number> = {}
     const me = currentUser?.id
@@ -36,7 +44,7 @@ export function useShellBadges(role: Role): Record<string, number> {
       ).length
       counts['/supplier/demandes'] = myQuoteRequests.filter(
         (r) => r.status === 'PENDING' && !answered.has(r.id),
-      ).length
+      ).length + (demandesFournisseur ?? []).filter(attendFournisseur).length
       // Nouvelle ou qualifiée par VOLTA : le fournisseur doit encore se prononcer.
       counts['/supplier/locations'] = rentalRequests.filter(
         (r) => r.supplierId === me && (r.status === 'PENDING' || r.status === 'QUALIFIED'),
@@ -52,6 +60,7 @@ export function useShellBadges(role: Role): Record<string, number> {
 
     if (role === 'ADMIN') {
       counts['/admin/inspections'] = equipment.filter((e) => e.status === 'SUBMITTED').length
+      counts['/admin/demandes'] = (demandesAdmin ?? []).filter(attendVolta).length
       // La file de validation des devis : ce que VOLTA doit lire et transmettre.
       counts['/admin/devis'] = myQuoteRequests.filter((r) => r.status === 'AWAITING_VALIDATION').length
       // Ce que l'administration doit faire avancer : qualifier une nouvelle
@@ -73,5 +82,6 @@ export function useShellBadges(role: Role): Record<string, number> {
     }
 
     return counts
-  }, [role, currentUser?.id, equipment, inspections, rentalRequests, myQuoteRequests, myQuotes])
+  }, [role, currentUser?.id, equipment, inspections, rentalRequests, myQuoteRequests, myQuotes,
+      demandesAdmin, demandesFournisseur])
 }

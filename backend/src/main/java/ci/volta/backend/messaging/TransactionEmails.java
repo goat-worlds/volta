@@ -173,6 +173,37 @@ public class TransactionEmails {
                 commande ? "Nouvelle commande" : "Demande reçue", List.of());
     }
 
+    /** Commande transmise au fournisseur : le besoin et le prix figé, sans l'identité du client. */
+    public void orderToSupplier(PublicRequest r, UserAccount supplier) {
+        Contact c = new Contact(supplier.name, supplier.company, supplier.phone, supplier.email, supplier.city);
+        send("order.supplier", "VOLTA | Commande " + r.reference + " à confirmer", c,
+                "Confirmer ou refuser", site + "/supplier/demandes", consoleLink("/admin/demandes", r.reference),
+                content -> {
+                    content.price(Formats.money(r.totalAmount), "Total commande — prix catalogue");
+                    content.row("Référence", r.reference)
+                     .row("Engin", payload(r, "equipmentName") != null ? payload(r, "equipmentName") : payload(r, "equipmentType"))
+                     .row("Dates", Formats.period(payload(r, "startDate"), payload(r, "endDate")))
+                     .row("Lieu", r.location)
+                     .row("Client", "Client VOLTA");
+                    priceRows(content, r);
+                    content.row("Statut", "En attente de votre confirmation");
+                }, "Commande à confirmer", List.of());
+    }
+
+    /** Réponse du fournisseur : l'équipe VOLTA en est avertie, le client pas encore. */
+    public void supplierAnsweredOrder(PublicRequest r, UserAccount supplier, boolean accepted, String motif) {
+        Contact c = new Contact(supplier.name, supplier.company, supplier.phone, supplier.email, supplier.city);
+        send(accepted ? "order.supplier.accepted" : "order.supplier.refused",
+                "VOLTA | Commande " + r.reference + (accepted ? " confirmée" : " refusée") + " par le fournisseur", c,
+                "Mes demandes", site + "/supplier/demandes", consoleLink("/admin/demandes", r.reference),
+                content -> {
+                    content.row("Référence", r.reference)
+                     .row("Total commande", Formats.money(r.totalAmount))
+                     .row("Réponse", accepted ? "Confirmée — VOLTA valide et confirme au client" : "Refusée")
+                     .row("Motif", motif);
+                }, accepted ? "Commande confirmée" : "Commande refusée", List.of());
+    }
+
     public void requestQuoteSent(PublicRequest r) {
         send("request.quote", "VOLTA | Proposition pour " + r.reference, Contact.of(r),
                 "Voir la proposition", track(r), consoleLink("/admin/demandes", r.reference),

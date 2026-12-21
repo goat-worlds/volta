@@ -38,8 +38,6 @@ export default function EquipmentDetail() {
   const [form, setForm] = useState(() => ({
     startDate: '',
     endDate: '',
-    /** Vide = 8 h par jour de la période. */
-    hours: '',
     quantity: 1,
     message: '',
     contactName: '',
@@ -143,7 +141,6 @@ export default function EquipmentDetail() {
           quantity: String(form.quantity),
           startDate: form.startDate,
           endDate: form.endDate,
-          ...(estimation ? { hours: String(estimation.heures) } : {}),
           description: form.message,
         },
       })
@@ -179,7 +176,7 @@ export default function EquipmentDetail() {
   /**
    * Le prix de la commande, à partir de la période saisie.
    *
-   * Prix catalogue par heure × heures (8 h par jour à défaut) × quantité :
+   * Prix catalogue par heure × (8 h × jours) × quantité :
    * exactement le calcul que fait le serveur, qui le refait de son côté et le
    * fige dans la commande. Ce qui s'affiche ici est donc ce qui sera payé.
    *
@@ -191,8 +188,8 @@ export default function EquipmentDetail() {
     if (Number.isNaN(debut) || Number.isNaN(fin) || fin < debut) return null
     const jours = Math.round((fin - debut) / 86_400_000) + 1
     const quantite = Math.max(1, form.quantity)
-    const saisies = parseInt(String(form.hours), 10)
-    const heures = Number.isFinite(saisies) && saisies >= 1 ? Math.min(saisies, jours * 24) : jours * 8
+    // Huit heures par jour de la période : fixé, non modifiable par le client.
+    const heures = jours * 8
     const sousTotal = eq.pricePerDay * heures * quantite
     return { jours, heures, quantite, sousTotal, frais: 0, total: sousTotal }
   })()
@@ -259,7 +256,7 @@ export default function EquipmentDetail() {
               {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ heure</span>
             </div>
             <p className="mt-0.5 text-xs text-papier-600">
-              Prix ferme : le total est calculé automatiquement sur vos heures.
+              Prix ferme : le total est calculé automatiquement sur vos dates, à 8 h par jour.
             </p>
           </div>
 
@@ -436,20 +433,6 @@ export default function EquipmentDetail() {
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })}
               />
             </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-heures">
-              Nombre d’heures
-            </label>
-            <input
-              id="devis-heures"
-              type="number"
-              min="1"
-              className={input}
-              placeholder={estimation ? `${estimation.jours * 8} (8 h par jour)` : '8 h par jour'}
-              value={form.hours}
-              onChange={(e) => setForm({ ...form, hours: e.target.value })}
-            />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-quantite">

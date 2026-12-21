@@ -126,4 +126,16 @@ public class Equipment {
     public Long priceFloor;
 
     public String createdAt;
+
+    /**
+     * Qui gère la location de cet engin.
+     *
+     * VOLTA_MANAGED : VOLTA accepte la commande et organise la prestation.
+     * SUPPLIER_MANAGED : VOLTA transmet la commande au fournisseur de l'engin,
+     * qui confirme ou refuse ; VOLTA valide ensuite et confirme au client.
+     *
+     * Nul pour les fiches antérieures : lu comme SUPPLIER_MANAGED quand l'engin
+     * appartient à un compte fournisseur, VOLTA_MANAGED sinon.
+     */
+    public String managementMode;
 }

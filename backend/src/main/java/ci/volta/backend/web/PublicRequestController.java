@@ -98,6 +98,27 @@ public class PublicRequestController {
         return service.acceptOrder(id, body == null ? null : body.note());
     }
 
+    /** Commande au prix catalogue transmise au fournisseur propriétaire de l'engin. */
+    @PostMapping("/admin/requests/{id}/transmit-order")
+    public PublicRequestService.AdminView transmitOrder(@PathVariable String id,
+                                                        @RequestBody(required = false) NoteBody body) {
+        return service.transmitOrder(id, body == null ? null : body.note());
+    }
+
+    /** Le fournisseur confirme ou refuse la commande transmise ; le prix ne change pas. */
+    @PostMapping("/supplier/requests/{id}/order-response")
+    public PublicRequestService.AdminView supplierRespond(@PathVariable String id, @RequestBody RespondBody body) {
+        return service.supplierRespond(id, body.accepted(), body.motif());
+    }
+
+    public record ModeBody(String mode) {
+    }
+
+    @PostMapping("/admin/equipment/{id}/management-mode")
+    public ci.volta.backend.model.Equipment setManagementMode(@PathVariable String id, @RequestBody ModeBody body) {
+        return service.setManagementMode(id, body == null ? null : body.mode());
+    }
+
     @PostMapping("/admin/requests/{id}/close")
     public PublicRequestService.AdminView close(@PathVariable String id,
                                                 @RequestBody(required = false) CloseBody body) {

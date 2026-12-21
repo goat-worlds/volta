@@ -88,6 +88,8 @@ export interface Equipment {
    * antérieures, qui étaient toutes à louer.
    */
   forRent?: boolean | null
+  /** Qui gère la location : VOLTA, ou le fournisseur (nul = déduit du propriétaire). */
+  managementMode?: 'VOLTA_MANAGED' | 'SUPPLIER_MANAGED' | null
   withOperator: boolean
   description: string
   photos: string[]

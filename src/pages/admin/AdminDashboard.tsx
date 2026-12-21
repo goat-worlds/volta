@@ -2,11 +2,20 @@ import { useStore } from "../../store/StoreContext";
 import { LinkButton, StatCard } from "../../components/ui";
 import { ArrowRight, CheckCircle, ClipboardCheck, Truck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useLiveResource } from "../../store/useLiveResource";
+import { attendVolta, type AdminRequestView } from "../../services/requests";
+import { fmtPrice } from "../../components/ui";
 
 export default function AdminDashboard() {
   // Le contrôle d'accès est porté par RequireRole autour de tout l'espace :
   // le refaire ici afficherait un second message, et seulement sur cette page.
-  const { equipment, users } = useStore();
+  const { equipment, users, unreadNotifications } = useStore();
+  // Ce qui attend VOLTA, tenu à jour à chaque synchronisation : le compte
+  // monte à chaque nouvelle commande et descend dès qu'elle est traitée.
+  const { data: demandes } = useLiveResource<AdminRequestView[]>("/admin/requests");
+  const aTraiter = (demandes ?? []).filter(attendVolta);
+  const commandesATraiter = aTraiter.filter((r) => r.pricing);
+  const nonLues = unreadNotifications.length;
 
   const publishedCount = equipment.filter(
     (e) => e.status === "PUBLISHED",
@@ -27,6 +36,48 @@ export default function AdminDashboard() {
 
   return (
     <div>
+      {/* À traiter, en premier : ce qui attend une décision de VOLTA. */}
+      <section className="mb-8 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-acier-900">À traiter</h2>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <Link to="/admin/demandes" className="rounded-full bg-btp-50 px-3 py-1 font-semibold text-btp-700 ring-1 ring-btp-200">
+              {commandesATraiter.length} commande{commandesATraiter.length > 1 ? "s" : ""} à traiter
+            </Link>
+            <Link to="/admin/demandes" className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
+              {aTraiter.length - commandesATraiter.length} demande{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""} nouvelle{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""}
+            </Link>
+            <Link to="/admin/notifications" className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
+              {nonLues} notification{nonLues > 1 ? "s" : ""} non lue{nonLues > 1 ? "s" : ""}
+            </Link>
+          </div>
+        </div>
+        {aTraiter.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Rien en attente. Tout est traité.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-slate-100">
+            {aTraiter.slice(0, 6).map((r) => (
+              <li key={r.id}>
+                <Link
+                  to={`/admin/demandes?ref=${encodeURIComponent(r.reference)}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm hover:text-btp-700"
+                >
+                  <span className="min-w-0">
+                    <span className="font-mono text-xs font-semibold text-slate-500">{r.reference}</span>{" "}
+                    <span className="font-medium text-acier-900">{r.subject}</span>
+                  </span>
+                  <span className="text-xs font-semibold text-slate-600">
+                    {r.pricing
+                      ? `${r.supplierDecision === "ACCEPTED" ? "Fournisseur OK — à valider" : "Nouvelle commande"} · ${fmtPrice(r.pricing.total)}`
+                      : "Nouvelle demande"}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <div className="grid gap-4 md:grid-cols-4">
         {/* Les quatre tuiles portaient « icon={null} » : une pastille colorée
             vide à droite de chaque chiffre. Elles reprennent les icônes du

@@ -15,10 +15,12 @@ import {
   listSupplierRequests,
   proposeOnRequest,
   startRequest,
+  supplierRespondToOrder,
   type AdminRequestView,
 } from '../../services/requests'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
 import ProofPanel from '../../components/requests/ProofPanel'
+import PriceTable from '../../components/requests/PriceTable'
 import ContactVolta from '../../components/ContactVolta'
 
 /**
@@ -86,7 +88,11 @@ function DemandesTransmises() {
       </h2>
       <div className="grid gap-3">
         {rows.map((r) => {
-          const aChiffrer = r.status === 'SEARCHING'
+          // Une commande au catalogue arrive avec son prix : on la confirme ou on la refuse.
+          const commande = r.pricing ?? null
+          const aConfirmer = commande != null && r.status === 'SEARCHING' && !r.supplierDecision
+          const confirmee = commande != null && r.status === 'SEARCHING' && r.supplierDecision === 'ACCEPTED'
+          const aChiffrer = r.status === 'SEARCHING' && !commande
           const accepte = r.status === 'VALIDATED' || r.status === 'MATCHED'
           const enCours = r.status === 'MISSION'
           return (
@@ -104,14 +110,50 @@ function DemandesTransmises() {
                     Reçue le {new Date(r.createdAt).toLocaleDateString('fr-FR')}
                     {r.location ? ` · ${r.location}` : ''}
                   </div>
-                  {r.offerAmount != null && (
+                  {r.offerAmount != null && !commande && (
                     <div className="mt-1 text-sm font-semibold text-btp-700">
                       Votre prix : {formatFcfa(r.offerAmount)}
+                    </div>
+                  )}
+                  {commande && (
+                    <div className="mt-2 max-w-sm">
+                      <PriceTable pricing={commande} />
+                    </div>
+                  )}
+                  {confirmee && (
+                    <div className="mt-2 text-xs font-semibold text-emerald-700">
+                      Vous avez confirmé. VOLTA valide et confirme au client.
                     </div>
                   )}
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {aConfirmer && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy === r.id}
+                        onClick={() =>
+                          void agir(r.id, () => supplierRespondToOrder(r.id, true), 'Commande confirmée — VOLTA est prévenue')
+                        }
+                        className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        Accepter la commande
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy === r.id}
+                        onClick={() => {
+                          const motif = window.prompt('Pourquoi refusez-vous cette commande ? (lu par VOLTA)')
+                          if (motif === null) return
+                          void agir(r.id, () => supplierRespondToOrder(r.id, false, motif), 'Commande refusée — VOLTA est prévenue')
+                        }}
+                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+                      >
+                        Refuser
+                      </button>
+                    </>
+                  )}
                   {aChiffrer && (
                     <>
                       <label className="sr-only" htmlFor={`prix-${r.id}`}>

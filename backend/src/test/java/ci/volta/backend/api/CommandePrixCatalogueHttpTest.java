@@ -178,21 +178,99 @@ class CommandePrixCatalogueHttpTest {
     }
 
     @Test
-    @DisplayName("Les heures saisies par le client sont facturées, dans la limite de la période")
+    @DisplayName("Les heures ne sont pas modifiables : 8 h par jour, quoi qu'envoie le navigateur")
     void heuresSaisies() throws Exception {
         Equipment eq = engin("eq-cpc-3", 30_000);
         String avecHeures = commande(eq.id, "2027-04-01", "2027-04-02", "1", "0")
                 .replace("\"quantity\":\"1\"", "\"quantity\":\"1\",\"hours\":\"12\"");
         String id = creer(avecHeures);
         PublicRequest r = requests.findById(id).orElseThrow();
-        assertThat(r.durationHours).isEqualTo(12);
-        assertThat(r.totalAmount).isEqualTo(360_000L);
+        assertThat(r.durationHours).isEqualTo(16);
+        assertThat(r.totalAmount).isEqualTo(30_000L * 16);
+    }
 
-        String trop = commande(eq.id, "2027-04-01", "2027-04-01", "1", "0")
-                .replace("\"quantity\":\"1\"", "\"quantity\":\"1\",\"hours\":\"25\"");
-        mvc.perform(post("/api/public/requests").header("X-Session-Token", client)
-                        .contentType(MediaType.APPLICATION_JSON).content(trop))
-                .andExpect(status().isBadRequest());
+    @Test
+    @DisplayName("Engin d'un fournisseur : VOLTA transmet, le fournisseur confirme, VOLTA valide")
+    void circuitFournisseur() throws Exception {
+        String fournisseur = tokenFor("cpc-sup", "SUPPLIER");
+        String autre = tokenFor("cpc-sup2", "SUPPLIER");
+        Equipment eq = engin("eq-cpc-4", 20_000);
+        eq.supplierId = "u-cpc-sup";
+        equipments.save(eq);
+
+        String id = creer(commande(eq.id, "2027-05-01", "2027-05-01", "1", "0"));
+        assertThat(requests.findById(id).orElseThrow().managementMode).isEqualTo("SUPPLIER_MANAGED");
+
+        // VOLTA ne valide pas avant le fournisseur une fois transmise.
+        mvc.perform(post("/api/admin/requests/" + id + "/transmit-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SEARCHING"))
+                .andExpect(jsonPath("$.supplierId").value("u-cpc-sup"));
+        mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
+                .andExpect(status().isConflict());
+
+        // Le fournisseur voit la commande sans l'identité du client, avec le prix figé.
+        mvc.perform(get("/api/supplier/requests").header("X-Session-Token", fournisseur))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].contact.name").value("Client VOLTA"))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].pricing.total").value(160_000));
+        // Un autre fournisseur ne peut pas répondre, ni le fournisseur changer le prix.
+        mvc.perform(post("/api/supplier/requests/" + id + "/order-response").header("X-Session-Token", autre)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepted\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/requests/" + id + "/propose").header("X-Session-Token", fournisseur)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":1}"))
+                .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/supplier/requests/" + id + "/order-response").header("X-Session-Token", fournisseur)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepted\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.supplierDecision").value("ACCEPTED"));
+        // Pas deux réponses.
+        mvc.perform(post("/api/supplier/requests/" + id + "/order-response").header("X-Session-Token", fournisseur)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepted\":false}"))
+                .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.pricing.total").value(160_000));
+    }
+
+    @Test
+    @DisplayName("Le fournisseur refuse : la commande revient à VOLTA, qui peut la gérer elle-même")
+    void fournisseurRefuse() throws Exception {
+        String fournisseur = tokenFor("cpc-sup3", "SUPPLIER");
+        Equipment eq = engin("eq-cpc-5", 20_000);
+        eq.supplierId = "u-cpc-sup3";
+        equipments.save(eq);
+        String id = creer(commande(eq.id, "2027-06-01", "2027-06-01", "1", "0"));
+        mvc.perform(post("/api/admin/requests/" + id + "/transmit-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/supplier/requests/" + id + "/order-response").header("X-Session-Token", fournisseur)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepted\":false,\"motif\":\"en panne\"}"))
+                .andExpect(status().isOk());
+        PublicRequest r = requests.findById(id).orElseThrow();
+        assertThat(r.status).isEqualTo("QUALIFYING");
+        assertThat(r.supplierId).isNull();
+        assertThat(r.supplierDecision).isEqualTo("REFUSED");
+        mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("VALIDATED"));
+    }
+
+    @Test
+    @DisplayName("Engin VOLTA : pas de fournisseur à qui transmettre, VOLTA accepte directement")
+    void circuitVolta() throws Exception {
+        Equipment eq = engin("eq-cpc-6", 20_000); // supplierId sans compte fournisseur
+        String id = creer(commande(eq.id, "2027-07-01", "2027-07-01", "1", "0"));
+        assertThat(requests.findById(id).orElseThrow().managementMode).isEqualTo("VOLTA_MANAGED");
+        mvc.perform(post("/api/admin/requests/" + id + "/transmit-order").header("X-Session-Token", admin))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/admin/equipment/" + eq.id + "/management-mode").header("X-Session-Token", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"VOLTA_MANAGED\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk());
     }
 
     @Test

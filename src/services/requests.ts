@@ -149,7 +149,40 @@ export interface AdminRequestView {
   orderedAt?: string | null
   /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
   pricing?: PriceBreakdown | null
+  /** Qui gère la location : VOLTA, ou le fournisseur de l'engin. */
+  managementMode?: ManagementMode | null
+  /** Réponse du fournisseur à une commande transmise ; null tant qu'il n'a pas répondu. */
+  supplierDecision?: 'ACCEPTED' | 'REFUSED' | null
 }
+
+export type ManagementMode = 'VOLTA_MANAGED' | 'SUPPLIER_MANAGED'
+
+/**
+ * Ce qui attend une décision de VOLTA : une demande qui vient d'arriver, ou
+ * une commande que le fournisseur a confirmée. Le compteur « à traiter » monte
+ * à chaque arrivée et descend dès que VOLTA a décidé.
+ */
+export function attendVolta(r: AdminRequestView): boolean {
+  if (r.status === 'RECEIVED' || (r.status === 'QUALIFYING' && r.pricing)) return true
+  return r.status === 'SEARCHING' && r.pricing != null && r.supplierDecision === 'ACCEPTED'
+}
+
+/** Une commande transmise qui attend la réponse de ce fournisseur. */
+export function attendFournisseur(r: AdminRequestView): boolean {
+  return r.status === 'SEARCHING' && (r.pricing == null || r.supplierDecision == null)
+}
+
+/** L'administration fixe le mode de gestion d'un engin. */
+export const setManagementMode = (equipmentId: string, mode: ManagementMode) =>
+  apiPost<unknown>(`/admin/equipment/${equipmentId}/management-mode`, { mode })
+
+/** Commande au catalogue transmise au fournisseur propriétaire de l'engin. */
+export const transmitOrder = (id: string, note?: string) =>
+  apiPost<AdminRequestView>(`/admin/requests/${id}/transmit-order`, { note })
+
+/** Le fournisseur confirme ou refuse la commande transmise ; le prix ne change pas. */
+export const supplierRespondToOrder = (id: string, accepted: boolean, motif?: string) =>
+  apiPost<AdminRequestView>(`/supplier/requests/${id}/order-response`, { accepted, motif })
 
 /**
  * Le prix d'une commande au catalogue, copié au moment de la commande.

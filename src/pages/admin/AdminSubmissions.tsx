@@ -27,6 +27,7 @@ import {
   advanceRequest,
   canTransition,
   acceptOrder,
+  transmitOrder,
   closeRequest,
   completeRequest,
   refuseOrder,
@@ -395,6 +396,9 @@ function DecisionBox({
    */
   const commande = request.pricing ?? null
   const commandeEnAttente = commande != null && aLArrivee
+  const parFournisseur = request.managementMode === 'SUPPLIER_MANAGED'
+  const chezFournisseur = commande != null && transmis
+  const fournisseurOk = chezFournisseur && request.supplierDecision === 'ACCEPTED'
 
   if (fini) {
     return (
@@ -425,12 +429,29 @@ function DecisionBox({
       <p className="mt-2 text-sm text-slate-600">
         {commandeEnAttente && (
           <>
-            <strong>Nouvelle commande</strong> au prix catalogue. Acceptez-la ou refusez-la : le prix
-            est calculé automatiquement et ne se modifie pas.
+            <strong>Nouvelle commande</strong> au prix catalogue —{' '}
+            {parFournisseur ? 'engin d’un fournisseur partenaire' : 'engin géré par VOLTA'}.{' '}
+            {parFournisseur
+              ? 'Transmettez-la au fournisseur, ou acceptez-la si VOLTA s’en charge.'
+              : 'Acceptez-la ou refusez-la.'}{' '}
+            Le prix est calculé automatiquement et ne se modifie pas.
+            {request.supplierDecision === 'REFUSED' && ' Le fournisseur l’a refusée.'}
+          </>
+        )}
+        {chezFournisseur && !fournisseurOk && (
+          <>
+            Commande transmise à <strong>{destinataire?.company || destinataire?.name || 'le fournisseur'}</strong>.
+            On attend sa confirmation.
+          </>
+        )}
+        {fournisseurOk && (
+          <>
+            <strong>{destinataire?.company || destinataire?.name || 'Le fournisseur'}</strong> a confirmé la
+            commande. Validez pour confirmer au client.
           </>
         )}
         {aLArrivee && !commande && 'Cette demande vient d’arriver. Passez-la à un fournisseur, chiffrez-la vous-même, ou refermez-la.'}
-        {transmis && (
+        {transmis && !commande && (
           <>
             Transmise à <strong>{destinataire?.company || destinataire?.name || 'un fournisseur'}</strong>.
             On attend son prix.
@@ -468,7 +489,19 @@ function DecisionBox({
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {commandeEnAttente && (
+        {commandeEnAttente && parFournisseur && (
+          <Button size="sm" disabled={busy} onClick={() => void agir(() => transmitOrder(request.id))}>
+            <Send size={14} />
+            Transmettre au fournisseur
+          </Button>
+        )}
+        {fournisseurOk && (
+          <Button size="sm" tone="success" disabled={busy} onClick={() => void agir(() => acceptOrder(request.id))}>
+            <CheckCircle2 size={14} />
+            Valider et confirmer au client
+          </Button>
+        )}
+        {(commandeEnAttente || chezFournisseur) && (
           <Button size="sm" tone="danger" disabled={busy} onClick={() => setOuvert('refuser')}>
             <XCircle size={14} />
             Refuser
@@ -477,7 +510,7 @@ function DecisionBox({
         {commandeEnAttente && (
           <Button size="sm" tone="success" disabled={busy} onClick={() => void agir(() => acceptOrder(request.id))}>
             <CheckCircle2 size={14} />
-            Accepter la commande
+            {parFournisseur ? 'Accepter (VOLTA s’en charge)' : 'Accepter la commande'}
           </Button>
         )}
         {commandeEnAttente && (
@@ -514,12 +547,6 @@ function DecisionBox({
           <Button size="sm" tone="success" disabled={busy} onClick={() => void agir(() => completeRequest(request.id))}>
             <CheckCircle2 size={14} />
             Clôturer la prestation
-          </Button>
-        )}
-        {!accepte && !enCours && !commandeEnAttente && (
-          <Button size="sm" tone="danger" disabled={busy} onClick={() => setOuvert('cloturer')}>
-            <XCircle size={14} />
-            Clôturer
           </Button>
         )}
       </div>
