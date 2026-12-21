@@ -180,7 +180,16 @@ public class ContractService {
         }
         boolean catalogue = r.unitPriceSnapshot != null && r.totalAmount != null;
         boolean acceptee = r.rentalRequestId != null;
+        // VOLTA signe par défaut ; le client signe en cochant « J'accepte ».
+        d.voltaSignature = "Signé électroniquement pour VOLTA"
+                + (r.orderedAt == null ? "" : " — le " + Formats.dayTime(r.orderedAt));
+        if (r.clientSignedAt != null) {
+            d.clientSignature = "Signé électroniquement par " + r.clientSignedName
+                    + " — le " + Formats.dayTime(r.clientSignedAt) + ", case « J'accepte » cochée";
+        }
         d.detail("Commande passée le", r.orderedAt == null ? null : Formats.dayTime(r.orderedAt))
+         .detail("Signature du client", r.clientSignedAt == null ? "En attente de validation par le client"
+                 : "Signé le " + Formats.dayTime(r.clientSignedAt))
          .detail("Statut", !catalogue ? "Proposition acceptée, commande passée par le client"
                  : acceptee ? "Commande au prix catalogue, acceptée par VOLTA"
                  : "Commande au prix catalogue, en attente d'acceptation par VOLTA");

@@ -27,6 +27,7 @@ import {
   advanceRequest,
   canTransition,
   acceptOrder,
+  takeBackOrder,
   transmitOrder,
   closeRequest,
   completeRequest,
@@ -477,6 +478,11 @@ function DecisionBox({
       {commande && (
         <div className="mt-3">
           <PriceTable pricing={commande} />
+          <p className={`mt-2 text-xs font-semibold ${request.clientSignedAt ? 'text-emerald-700' : 'text-amber-700'}`}>
+            {request.clientSignedAt
+              ? `Bon de commande signé par le client le ${fmtDay(request.clientSignedAt)} · signé par VOLTA par défaut`
+              : 'Bon de commande pas encore signé par le client · signé par VOLTA par défaut'}
+          </p>
         </div>
       )}
 
@@ -493,6 +499,20 @@ function DecisionBox({
           <Button size="sm" disabled={busy} onClick={() => void agir(() => transmitOrder(request.id))}>
             <Send size={14} />
             Transmettre au fournisseur
+          </Button>
+        )}
+        {chezFournisseur && !fournisseurOk && (
+          <Button
+            size="sm"
+            tone="success"
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm('Reprendre cette commande au fournisseur et l’accepter ? Le fournisseur sera prévenu, le client reçoit sa confirmation.')) return
+              void agir(() => takeBackOrder(request.id))
+            }}
+          >
+            <Hand size={14} />
+            Reprendre et accepter (VOLTA s’en charge)
           </Button>
         )}
         {fournisseurOk && (

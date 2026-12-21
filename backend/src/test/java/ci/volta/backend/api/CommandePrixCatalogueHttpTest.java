@@ -61,7 +61,9 @@ class CommandePrixCatalogueHttpTest {
             u.email = email;
             u.role = role;
             u.company = "Entreprise ABC";
-            u.phone = "0700000555";
+            // Seul le client de référence porte le numéro du formulaire : la
+            // propriété d'une demande se reconnaît aussi au téléphone.
+            u.phone = "cpc-client".equals(slug) ? "0700000555" : "07" + String.format("%08d", Math.abs(slug.hashCode()) % 100_000_000);
             u.city = "Abidjan";
             u.passwordHash = authService.encodePassword("secret123");
             u.emailVerifiedAt = java.time.Instant.now();
@@ -271,6 +273,50 @@ class CommandePrixCatalogueHttpTest {
                 .andExpect(status().isOk());
         mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Le client signe son bon de commande en cochant « J'accepte » ; une seule fois")
+    void signatureDuClient() throws Exception {
+        Equipment eq = engin("eq-cpc-7", 20_000);
+        String id = creer(commande(eq.id, "2027-08-01", "2027-08-01", "1", "0"));
+        String autreClient = tokenFor("cpc-client2", "CLIENT");
+
+        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", client)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":false}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", autreClient)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", client)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.clientSignedAt").isNotEmpty());
+        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", client)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":true}"))
+                .andExpect(status().isConflict());
+        assertThat(requests.findById(id).orElseThrow().clientSignedName).isEqualTo("cpc-client");
+        mvc.perform(get("/api/requests/" + id + "/bon-de-commande").header("X-Session-Token", client))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("VOLTA reprend une commande que le fournisseur n'a pas encore confirmée")
+    void reprendreAuFournisseur() throws Exception {
+        String fournisseur = tokenFor("cpc-sup4", "SUPPLIER");
+        Equipment eq = engin("eq-cpc-8", 20_000);
+        eq.supplierId = "u-cpc-sup4";
+        equipments.save(eq);
+        String id = creer(commande(eq.id, "2027-09-01", "2027-09-01", "1", "0"));
+        mvc.perform(post("/api/admin/requests/" + id + "/transmit-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/admin/requests/" + id + "/take-back").header("X-Session-Token", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("VALIDATED"));
+        assertThat(requests.findById(id).orElseThrow().supplierId).isNull();
+        mvc.perform(post("/api/supplier/requests/" + id + "/order-response").header("X-Session-Token", fournisseur)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepted\":true}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

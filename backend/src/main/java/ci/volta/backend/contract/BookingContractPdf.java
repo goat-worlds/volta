@@ -262,8 +262,8 @@ public final class BookingContractPdf {
         y -= 12;
         float colW = (CONTENT_W - 16) / 2;
         String[][] cols = {
-                {"Le Client", blank(d.clientCompany) ? d.clientName : d.clientCompany},
-                {"Pour VOLTA", d.voltaName}};
+                {"Le Client", blank(d.clientCompany) ? d.clientName : d.clientCompany, d.clientSignature},
+                {"Pour VOLTA", d.voltaName, d.voltaSignature}};
         for (int i = 0; i < 2; i++) {
             float x = MARGIN + i * (colW + 16);
             cs.setStrokingColor(BORDER);
@@ -272,7 +272,17 @@ public final class BookingContractPdf {
             cs.stroke();
             text(cs, bold, 9, NAVY, x + 10, y - 16, cols[i][0]);
             if (cols[i][1] != null) text(cs, regular, 9, MUTED, x + 10, y - 29, clip(cols[i][1], colW - 20));
-            text(cs, regular, 8, MUTED, x + 10, y - h + 12, "Date, nom et signature");
+            if (cols[i][2] != null) {
+                // Signature électronique : la mention tient sur deux lignes.
+                String sig = cols[i][2];
+                int cut = sig.indexOf(" — ");
+                String l1 = cut > 0 ? sig.substring(0, cut) : sig;
+                String l2 = cut > 0 ? sig.substring(cut + 3) : null;
+                text(cs, bold, 8, NAVY, x + 10, y - h + 22, clip(l1, colW - 20));
+                if (l2 != null) text(cs, regular, 7, MUTED, x + 10, y - h + 11, clip(l2, colW - 20));
+            } else {
+                text(cs, regular, 8, MUTED, x + 10, y - h + 12, "Date, nom et signature");
+            }
         }
         y -= h + 8;
     }

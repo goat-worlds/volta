@@ -113,14 +113,16 @@ public class PublicRequestService {
                             /** VOLTA_MANAGED ou SUPPLIER_MANAGED, pour une commande au catalogue. */
                             String managementMode,
                             /** ACCEPTED / REFUSED par le fournisseur, nul tant qu'il n'a pas répondu. */
-                            String supplierDecision) {
+                            String supplierDecision,
+                            /** Quand le client a signé son bon de commande ; nul sinon. */
+                            String clientSignedAt) {
         static AdminView of(PublicRequest r) {
             return new AdminView(r.id, r.reference, r.kind, r.intent, r.subject,
                     new ContactInput(r.contactName, r.contactCompany, r.contactPhone, r.contactEmail, r.contactCity),
                     r.location, r.status, r.priority, r.ownerId, r.payload, r.notes,
                     r.createdUserId, r.createdAt, r.updatedAt, r.meetingAt, r.meetingNote, r.orientation,
                     r.supplierId, r.offerAmount, r.orderedAt, PriceBreakdown.of(r),
-                    r.managementMode, r.supplierDecision);
+                    r.managementMode, r.supplierDecision, r.clientSignedAt);
         }
     }
 
@@ -664,11 +666,13 @@ public class PublicRequestService {
                                 /** Quand le client a passé commande ; nul sinon. */
                                 String orderedAt,
                                 /** Le prix figé d'une commande au catalogue ; nul sinon. */
-                                PriceBreakdown pricing) {
+                                PriceBreakdown pricing,
+                                /** Quand le client a signé son bon de commande ; nul sinon. */
+                                String clientSignedAt) {
         static MyRequestView of(PublicRequest r) {
             return new MyRequestView(r.id, r.reference, r.kind, r.intent, r.subject, r.location,
                     r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken, r.orderedAt,
-                    PriceBreakdown.of(r));
+                    PriceBreakdown.of(r), r.clientSignedAt);
         }
     }
 
@@ -996,6 +1000,15 @@ public class PublicRequestService {
      */
     @Transactional
     public AdminView acceptOrder(String id, String note) {
+        return acceptOrder(id, note, false);
+    }
+
+    /**
+     * @param reprendre VOLTA reprend une commande transmise au fournisseur
+     *                  avant qu'il ait répondu, et s'en charge elle-même.
+     */
+    @Transactional
+    public AdminView acceptOrder(String id, String note, boolean reprendre) {
         currentUser.requireRole(CurrentUser.ROLE_ADMIN);
         PublicRequest r = load(id);
         if (!prixFige(r) || r.orderedAt == null) {
@@ -1006,11 +1019,18 @@ public class PublicRequestService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande a déjà été acceptée");
         }
         boolean chezLeFournisseur = RequestWorkflow.SEARCHING.equals(r.status);
+        String repris = null;
         if (chezLeFournisseur && !SUPPLIER_ACCEPTED.equals(r.supplierDecision)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Le fournisseur n'a pas encore confirmé cette commande");
+            if (!reprendre) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Le fournisseur n'a pas encore confirmé cette commande");
+            }
+            // VOLTA reprend la main : le fournisseur ne la voit plus et en est prévenu.
+            repris = r.supplierId;
+            r.supplierId = null;
+            chezLeFournisseur = false;
         }
-        if (!chezLeFournisseur && !RequestWorkflow.RECEIVED.equals(r.status)
+        if (repris == null && !chezLeFournisseur && !RequestWorkflow.RECEIVED.equals(r.status)
                 && !RequestWorkflow.QUALIFYING.equals(r.status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cette commande n'attend plus de décision");
@@ -1020,6 +1040,7 @@ public class PublicRequestService {
         RentalRequest reservation = ouvrirReservation(r);
         r.rentalRequestId = reservation.id;
         trace(r, (chezLeFournisseur ? "Commande validée par VOLTA après confirmation du fournisseur, à "
+                        : repris != null ? "Commande reprise au fournisseur et acceptée par VOLTA, à "
                         : "Commande acceptée par VOLTA, gérée par VOLTA, à ")
                 + r.totalAmount + " FCFA — réservation "
                 + reservation.reference + (blank(note) ? "" : " — " + note.trim()));
@@ -1027,12 +1048,51 @@ public class PublicRequestService {
 
         notifyUser(r.clientId, CurrentUser.ROLE_CLIENT,
                 "Votre commande " + r.reference + " est acceptée par VOLTA");
+        if (repris != null) {
+            notifyUser(repris, CurrentUser.ROLE_SUPPLIER,
+                    "La commande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
+        }
         audit.record("REQUEST_ORDER_ACCEPTED", "REQUEST", r.id, r.reference, String.valueOf(r.totalAmount));
         if (bookingContracts != null) {
             bookingContracts.publicRequestValidated(r.id);
             bookingContracts.publicRequestOrdered(r.id);
         }
         return AdminView.of(r);
+    }
+
+    /**
+     * Le client signe son bon de commande : il l'a consulté et coche
+     * « J'accepte ». La case cochée vaut signature pour cette commande ;
+     * VOLTA signe par défaut.
+     */
+    @Transactional
+    public MyRequestView signOrder(String id, boolean accepte, String ip) {
+        UserAccount me = currentUser.require();
+        PublicRequest r = load(id);
+        if (!appartientA(r, me)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette commande n'est pas la vôtre");
+        }
+        if (r.orderedAt == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Aucune commande à signer sur cette demande");
+        }
+        if (RequestWorkflow.CLOSED.equals(r.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande est refusée ou annulée");
+        }
+        if (r.clientSignedAt != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce bon de commande est déjà signé");
+        }
+        if (!accepte) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cochez « J'accepte le bon de commande » pour le valider");
+        }
+        r.clientSignedAt = Instant.now().toString();
+        r.clientSignedName = blank(me.name) ? r.contactName : me.name;
+        r.clientSignedIp = ip;
+        trace(r, "Bon de commande signé par le client (case « J'accepte » cochée) — " + r.clientSignedName);
+        r = requests.save(r);
+        notify(CurrentUser.ROLE_ADMIN, "Bon de commande signé par le client — " + r.reference);
+        audit.record("ORDER_FORM_SIGNED", "REQUEST", r.id, r.reference, r.clientSignedName + " " + (ip == null ? "" : ip));
+        return MyRequestView.of(r);
     }
 
     /**
@@ -1378,7 +1438,7 @@ public class PublicRequestService {
                 v.location(), v.status(), v.priority(), null, v.payload(), "",
                 null, v.createdAt(), v.updatedAt(), null, null, null,
                 v.supplierId(), v.offerAmount(), v.orderedAt(), v.pricing(),
-                v.managementMode(), v.supplierDecision());
+                v.managementMode(), v.supplierDecision(), v.clientSignedAt());
     }
 
     /** Vrai si la demande est celle de ce compte — par le lien, le courriel ou le numéro. */

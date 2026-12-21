@@ -9,6 +9,7 @@ import { useToast } from '../../components/feedback/Toaster'
 import { orderRequest, respondToRequest, type MyRequestView, etatCommande } from '../../services/requests'
 import OrderFormLink from '../../components/contrat/OrderFormLink'
 import PriceTable from '../../components/requests/PriceTable'
+import SignOrderForm from '../../components/contrat/SignOrderForm'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { IntentId } from '../../types/domain'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
@@ -277,7 +278,18 @@ Indiquez brièvement pourquoi (facultatif).`,
                         Commande passée le {fmtDay(d.orderedAt)}
                       </span>
                     )}
-                    <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />
+                    {d.pricing ? (
+                      <SignOrderForm
+                        requestId={d.id}
+                        reference={d.reference}
+                        orderedAt={d.orderedAt}
+                        clientSignedAt={d.clientSignedAt}
+                        closed={d.status === 'CLOSED'}
+                        onSigned={(maj: MyRequestView) => patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))}
+                      />
+                    ) : (
+                      <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />
+                    )}
                     <ContractLink contract={contracts.get(d.id)} />
                     <LinkButton
                       to={`/suivi?ref=${encodeURIComponent(d.reference)}&token=${encodeURIComponent(d.trackingToken)}`}

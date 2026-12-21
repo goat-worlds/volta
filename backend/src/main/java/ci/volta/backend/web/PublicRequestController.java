@@ -95,7 +95,25 @@ public class PublicRequestController {
     @PostMapping("/admin/requests/{id}/accept-order")
     public PublicRequestService.AdminView acceptOrder(@PathVariable String id,
                                                       @RequestBody(required = false) NoteBody body) {
-        return service.acceptOrder(id, body == null ? null : body.note());
+        return service.acceptOrder(id, body == null ? null : body.note(), false);
+    }
+
+    /** VOLTA reprend une commande transmise au fournisseur qui n'a pas encore répondu. */
+    @PostMapping("/admin/requests/{id}/take-back")
+    public PublicRequestService.AdminView takeBack(@PathVariable String id,
+                                                   @RequestBody(required = false) NoteBody body) {
+        return service.acceptOrder(id, body == null ? null : body.note(), true);
+    }
+
+    public record SignBody(boolean accepte) {
+    }
+
+    /** Le client signe son bon de commande : la case « J'accepte » cochée vaut signature. */
+    @PostMapping("/requests/{id}/sign-order")
+    public PublicRequestService.MyRequestView signOrder(@PathVariable String id, @RequestBody SignBody body,
+                                                        jakarta.servlet.http.HttpServletRequest http) {
+        return service.signOrder(id, body != null && body.accepte(),
+                ci.volta.backend.security.PublicRateLimitFilter.clientIp(http));
     }
 
     /** Commande au prix catalogue transmise au fournisseur propriétaire de l'engin. */

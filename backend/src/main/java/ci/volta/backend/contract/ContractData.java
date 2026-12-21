@@ -41,6 +41,10 @@ public final class ContractData {
     public String subject;
     public final List<Line> details = new ArrayList<>();
 
+    /** Mentions de signature électronique ; nulles = cadre à signer à la main. */
+    public String clientSignature;
+    public String voltaSignature;
+
     public Long amount;
     public String amountNote;
     public String paymentTerms;

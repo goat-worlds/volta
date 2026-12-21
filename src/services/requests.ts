@@ -153,6 +153,8 @@ export interface AdminRequestView {
   managementMode?: ManagementMode | null
   /** Réponse du fournisseur à une commande transmise ; null tant qu'il n'a pas répondu. */
   supplierDecision?: 'ACCEPTED' | 'REFUSED' | null
+  /** Quand le client a signé (coché « J'accepte ») son bon de commande. */
+  clientSignedAt?: string | null
 }
 
 export type ManagementMode = 'VOLTA_MANAGED' | 'SUPPLIER_MANAGED'
@@ -179,6 +181,13 @@ export const setManagementMode = (equipmentId: string, mode: ManagementMode) =>
 /** Commande au catalogue transmise au fournisseur propriétaire de l'engin. */
 export const transmitOrder = (id: string, note?: string) =>
   apiPost<AdminRequestView>(`/admin/requests/${id}/transmit-order`, { note })
+
+/** VOLTA reprend une commande transmise que le fournisseur n'a pas encore confirmée, et l'accepte. */
+export const takeBackOrder = (id: string, note?: string) =>
+  apiPost<AdminRequestView>(`/admin/requests/${id}/take-back`, { note })
+
+/** Le client signe son bon de commande : la case « J'accepte » cochée vaut signature. */
+export const signOrder = (id: string) => apiPost<MyRequestView>(`/requests/${id}/sign-order`, { accepte: true })
 
 /** Le fournisseur confirme ou refuse la commande transmise ; le prix ne change pas. */
 export const supplierRespondToOrder = (id: string, accepted: boolean, motif?: string) =>
@@ -279,6 +288,8 @@ export interface MyRequestView {
   orderedAt?: string | null
   /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
   pricing?: PriceBreakdown | null
+  /** Quand le client a signé (coché « J'accepte ») son bon de commande. */
+  clientSignedAt?: string | null
 }
 
 /** Où en est une commande, dit au client avec ses mots. */

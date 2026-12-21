@@ -6,7 +6,7 @@ import { quoteRequestsClient, quotesClient, type QuoteRequest, type Quote } from
 import { Card, StatCard, EmptyState, LinkButton, PageTitle, QuoteStatusBadge, fmtDay, fmtPrice } from '../../components/ui'
 import { useLiveResource } from '../../store/useLiveResource'
 import { etatCommande, type MyRequestView } from '../../services/requests'
-import OrderFormLink from '../../components/contrat/OrderFormLink'
+import SignOrderForm from '../../components/contrat/SignOrderForm'
 
 /**
  * Tableau de bord client.
@@ -186,7 +186,13 @@ function MesCommandes() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <OrderFormLink requestId={r.id} reference={r.reference} orderedAt={r.orderedAt} />
+                  <SignOrderForm
+                    requestId={r.id}
+                    reference={r.reference}
+                    orderedAt={r.orderedAt}
+                    clientSignedAt={r.clientSignedAt}
+                    closed={r.status === 'CLOSED'}
+                  />
                   <LinkButton
                     to={`/suivi?ref=${encodeURIComponent(r.reference)}&token=${encodeURIComponent(r.trackingToken)}`}
                     tone="secondary"

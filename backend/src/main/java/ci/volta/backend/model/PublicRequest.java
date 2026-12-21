@@ -215,6 +215,15 @@ public class PublicRequest {
     public String supplierDecision;
     public String supplierDecidedAt;
 
+    /**
+     * Signature du bon de commande par le client : il l'a consulté et a coché
+     * « J'accepte ». La case cochée vaut signature ; on garde qui, quand et
+     * depuis quelle adresse. VOLTA signe par défaut.
+     */
+    public String clientSignedAt;
+    public String clientSignedName;
+    public String clientSignedIp;
+
     public String createdAt;
     public String updatedAt;
 }
