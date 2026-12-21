@@ -38,6 +38,8 @@ export default function EquipmentDetail() {
   const [form, setForm] = useState(() => ({
     startDate: '',
     endDate: '',
+    /** Vide = 8 h par jour de la période. */
+    hours: '',
     quantity: 1,
     message: '',
     contactName: '',
@@ -141,6 +143,7 @@ export default function EquipmentDetail() {
           quantity: String(form.quantity),
           startDate: form.startDate,
           endDate: form.endDate,
+          ...(estimation ? { hours: String(estimation.heures) } : {}),
           description: form.message,
         },
       })
@@ -176,7 +179,7 @@ export default function EquipmentDetail() {
   /**
    * Le prix de la commande, à partir de la période saisie.
    *
-   * Prix catalogue par jour × nombre de jours (bornes incluses) × quantité :
+   * Prix catalogue par heure × heures (8 h par jour à défaut) × quantité :
    * exactement le calcul que fait le serveur, qui le refait de son côté et le
    * fige dans la commande. Ce qui s'affiche ici est donc ce qui sera payé.
    *
@@ -188,8 +191,10 @@ export default function EquipmentDetail() {
     if (Number.isNaN(debut) || Number.isNaN(fin) || fin < debut) return null
     const jours = Math.round((fin - debut) / 86_400_000) + 1
     const quantite = Math.max(1, form.quantity)
-    const sousTotal = eq.pricePerDay * jours * quantite
-    return { jours, quantite, sousTotal, frais: 0, total: sousTotal }
+    const saisies = parseInt(String(form.hours), 10)
+    const heures = Number.isFinite(saisies) && saisies >= 1 ? Math.min(saisies, jours * 24) : jours * 8
+    const sousTotal = eq.pricePerDay * heures * quantite
+    return { jours, heures, quantite, sousTotal, frais: 0, total: sousTotal }
   })()
 
   const lienWa = lienWhatsapp({
@@ -198,7 +203,7 @@ export default function EquipmentDetail() {
        manquent, sinon le message s'ouvre sur une répétition. */
     objet: eq.name.includes(eq.model) ? eq.name : `${eq.name} — ${eq.brand} ${eq.model}`,
     reference: eq.reference,
-    precision: `Tarif affiché : ${fmtPrice(eq.pricePerDay)} / jour`,
+    precision: `Tarif affiché : ${fmtPrice(eq.pricePerDay)} / heure`,
   })
 
   return (
@@ -247,14 +252,14 @@ export default function EquipmentDetail() {
             {cat?.name} · {eq.brand} {eq.model}
           </div>
 
-          {/* Le tarif est le prix de la commande : prix par jour × durée.
+          {/* Le tarif est le prix de la commande : prix par heure × heures.
               Il est copié dans la commande au moment où le client la passe. */}
           <div className="mt-3">
             <div className="text-2xl font-bold text-blue-700">
-              {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ jour</span>
+              {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ heure</span>
             </div>
             <p className="mt-0.5 text-xs text-papier-600">
-              Prix ferme : le total est calculé automatiquement sur vos dates.
+              Prix ferme : le total est calculé automatiquement sur vos heures.
             </p>
           </div>
 
@@ -433,6 +438,20 @@ export default function EquipmentDetail() {
             </div>
           </div>
           <div>
+            <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-heures">
+              Nombre d’heures
+            </label>
+            <input
+              id="devis-heures"
+              type="number"
+              min="1"
+              className={input}
+              placeholder={estimation ? `${estimation.jours * 8} (8 h par jour)` : '8 h par jour'}
+              value={form.hours}
+              onChange={(e) => setForm({ ...form, hours: e.target.value })}
+            />
+          </div>
+          <div>
             <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-quantite">
               Quantité *
             </label>
@@ -453,8 +472,9 @@ export default function EquipmentDetail() {
             <PriceTable
               pricing={{
                 unitPrice: eq.pricePerDay,
-                unit: 'DAY',
+                unit: 'HOUR',
                 durationDays: estimation.jours,
+                durationHours: estimation.heures,
                 quantity: estimation.quantite,
                 subtotal: estimation.sousTotal,
                 extraFees: estimation.frais,

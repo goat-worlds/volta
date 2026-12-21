@@ -229,7 +229,7 @@ export default function SupplierEquipmentNew() {
                 {erreurDe('hours')}
               </div>
               <div>
-                <label className={label} htmlFor="eq-prix">Prix affiché / jour (FCFA) *</label>
+                <label className={label} htmlFor="eq-prix">Prix affiché / heure (FCFA) *</label>
                 <input id="eq-prix" type="number" min={1} placeholder="ex : 25 000" required className={input + bord('pricePerDay')} value={form.pricePerDay} onChange={(e) => setForm({ ...form, pricePerDay: e.target.value })} />
                 {erreurDe('pricePerDay')}
                 <p className="mt-1 text-xs text-slate-500">
@@ -237,7 +237,7 @@ export default function SupplierEquipmentNew() {
                 </p>
               </div>
               <div>
-                <label className={label} htmlFor="eq-plancher">Votre prix minimum / jour (FCFA) *</label>
+                <label className={label} htmlFor="eq-plancher">Votre prix minimum / heure (FCFA) *</label>
                 <input
                   id="eq-plancher"
                   type="number"
@@ -457,7 +457,7 @@ export default function SupplierEquipmentNew() {
               <div><span className="text-slate-500">Marque / modèle :</span> {form.brand} {form.model}</div>
               <div><span className="text-slate-500">Année :</span> {form.year || '—'}</div>
               <div><span className="text-slate-500">Heures :</span> {Number(form.hours).toLocaleString('fr-FR')}</div>
-              <div><span className="text-slate-500">Prix / jour :</span> {prix.toLocaleString('fr-FR')} FCFA</div>
+              <div><span className="text-slate-500">Prix / heure :</span> {prix.toLocaleString('fr-FR')} FCFA</div>
               <div><span className="text-slate-500">Prix minimum :</span> {plancherSaisi.toLocaleString('fr-FR')} FCFA</div>
               <div><span className="text-slate-500">Localisation :</span> {form.location}</div>
               <div><span className="text-slate-500">Offre :</span> À louer</div>

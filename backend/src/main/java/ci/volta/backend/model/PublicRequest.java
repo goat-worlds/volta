@@ -191,13 +191,15 @@ public class PublicRequest {
 
     /** Prix unitaire de l'engin au catalogue à l'instant de la commande, en FCFA. */
     public Long unitPriceSnapshot;
-    /** Unité du prix unitaire : « DAY ». */
+    /** Unité du prix unitaire : « HOUR » (ou « DAY » pour les premières commandes). */
     public String priceUnit;
-    /** Nombre de jours facturés, bornes incluses. */
+    /** Nombre de jours de la période, bornes incluses. */
     public Integer durationDays;
+    /** Nombre d'heures facturées (prix à l'heure). */
+    public Integer durationHours;
     /** Nombre d'engins commandés. */
     public Integer orderQuantity;
-    /** Prix unitaire × durée × quantité. */
+    /** Prix unitaire × heures (ou jours) × quantité. */
     public Long subtotalAmount;
     /** Frais ajoutés au sous-total (transport…) ; 0 par défaut. */
     public Long extraFees;

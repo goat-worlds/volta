@@ -384,8 +384,7 @@ public class PublicRequestService {
             // Commander depuis une fiche, c'est commander : il n'y a pas de
             // proposition à attendre, le prix est celui du catalogue.
             r.orderedAt = now;
-            trace(r, "Commande au prix catalogue : " + r.unitPriceSnapshot + " FCFA / jour × "
-                    + r.durationDays + " j × " + r.orderQuantity + " = " + r.totalAmount + " FCFA");
+            trace(r, "Commande au prix catalogue : " + prixDetaille(r));
         }
         r = requests.save(r);
 
@@ -402,8 +401,11 @@ public class PublicRequestService {
                 TrackingTokens.trackingCode(r.reference, r.trackingToken), r.status, r.createdAt);
     }
 
-    /** Unité du prix catalogue : la journée. */
+    /** Unité du prix catalogue : l'heure. */
+    public static final String PRICE_UNIT_HOUR = "HOUR";
     public static final String PRICE_UNIT_DAY = "DAY";
+    /** La journée de chantier, quand le client n'indique pas ses heures. */
+    static final int HOURS_PER_DAY = 8;
     /** Au-delà, ce n'est plus une location qu'on commande en un clic. */
     static final int MAX_ORDER_DAYS = 366;
     static final int MAX_ORDER_QUANTITY = 50;
@@ -412,12 +414,12 @@ public class PublicRequestService {
      * Le détail du prix d'une commande au catalogue, tel qu'il a été figé.
      * Nul pour une demande chiffrée à la main.
      */
-    public record PriceBreakdown(long unitPrice, String unit, int durationDays, int quantity,
-                                 long subtotal, long extraFees, long total) {
+    public record PriceBreakdown(long unitPrice, String unit, int durationDays, Integer durationHours,
+                                 int quantity, long subtotal, long extraFees, long total) {
         static PriceBreakdown of(PublicRequest r) {
             if (r.unitPriceSnapshot == null || r.totalAmount == null) return null;
             return new PriceBreakdown(r.unitPriceSnapshot, r.priceUnit,
-                    r.durationDays == null ? 1 : r.durationDays,
+                    r.durationDays == null ? 1 : r.durationDays, r.durationHours,
                     r.orderQuantity == null ? 1 : r.orderQuantity,
                     r.subtotalAmount == null ? r.totalAmount : r.subtotalAmount,
                     r.extraFees == null ? 0 : r.extraFees, r.totalAmount);
@@ -478,10 +480,24 @@ public class PublicRequestService {
                     "La quantité va de 1 à " + MAX_ORDER_QUANTITY + ".");
         }
 
-        long sousTotal = Math.multiplyExact(Math.multiplyExact(e.pricePerDay, jours), (long) quantite);
+        // Le prix catalogue est à l'heure : le client indique ses heures,
+        // huit par jour à défaut, jamais plus que la période n'en contient.
+        long heures;
+        try {
+            heures = blank(valeur(r, "hours")) ? jours * HOURS_PER_DAY : Long.parseLong(valeur(r, "hours"));
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nombre d'heures invalide.");
+        }
+        if (heures < 1 || heures > jours * 24) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le nombre d'heures va de 1 à " + (jours * 24) + " sur cette période.");
+        }
+
+        long sousTotal = Math.multiplyExact(Math.multiplyExact(e.pricePerDay, heures), (long) quantite);
         r.unitPriceSnapshot = e.pricePerDay;
-        r.priceUnit = PRICE_UNIT_DAY;
+        r.priceUnit = PRICE_UNIT_HOUR;
         r.durationDays = (int) jours;
+        r.durationHours = (int) heures;
         r.orderQuantity = quantite;
         r.subtotalAmount = sousTotal;
         r.extraFees = 0L;
@@ -489,9 +505,17 @@ public class PublicRequestService {
         r.offerAmount = r.totalAmount;
         // Ce que lisent les e-mails et les PDF qui affichent le formulaire tel quel.
         r.payload.put("quantity", String.valueOf(quantite));
-        r.payload.put("duration", jours + (jours > 1 ? " jours" : " jour"));
+        r.payload.put("hours", String.valueOf(heures));
+        r.payload.put("duration", heures + " h sur " + jours + (jours > 1 ? " jours" : " jour"));
         if (blank(valeur(r, "equipmentType"))) r.payload.put("equipmentType", e.name);
         return true;
+    }
+
+    /** « 30000 FCFA / h × 40 h × 1 = 1200000 FCFA » : le calcul, lisible dans l'historique. */
+    static String prixDetaille(PublicRequest r) {
+        boolean heure = PRICE_UNIT_HOUR.equals(r.priceUnit);
+        return r.unitPriceSnapshot + (heure ? " FCFA / h × " + r.durationHours + " h" : " FCFA / jour × " + r.durationDays + " j")
+                + " × " + r.orderQuantity + " = " + r.totalAmount + " FCFA";
     }
 
     /** Une commande au prix catalogue : il ne reste qu'à l'accepter ou la refuser. */
@@ -987,8 +1011,7 @@ public class PublicRequestService {
         // sur quoi les parties se sont entendues.
         reservation.comment = "Demande " + r.reference + " — " + r.subject
                 + (prixFige(r)
-                    ? " — " + r.unitPriceSnapshot + " FCFA / jour × " + r.durationDays + " j × "
-                        + r.orderQuantity + " = " + r.totalAmount + " FCFA (prix catalogue), accepté le "
+                    ? " — " + prixDetaille(r) + " (prix catalogue), accepté le "
                     : " — " + r.offerAmount + " FCFA accepté le ") + today();
         reservation.status = RentalWorkflow.CONFIRMED;
         reservation.createdAt = today();

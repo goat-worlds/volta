@@ -163,7 +163,7 @@ export default function Catalogue() {
             </select>
 
             <label className={LABEL} htmlFor="cat-price">
-              Prix max / jour (FCFA)
+              Prix max / heure (FCFA)
             </label>
             <input
               id="cat-price"
@@ -230,7 +230,7 @@ export default function Catalogue() {
                           </div>
                           <div className="mt-2 flex items-center justify-between">
                             <span className="font-bold text-btp-600">
-                              {fmtPrice(e.pricePerDay)} / jour
+                              {fmtPrice(e.pricePerDay)} / heure
                             </span>
                             <span
                               className={`text-xs font-medium ${e.available ? 'text-emerald-600' : 'text-red-500'}`}

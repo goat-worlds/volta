@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Une location commandée depuis la fiche d'un engin porte son prix dès le
- * dépôt : prix catalogue / jour × durée × quantité, copié dans la commande.
+ * dépôt : prix catalogue / heure × heures × quantité, copié dans la commande.
  * VOLTA l'accepte ou la refuse sans le modifier, et le prix copié survit à un
  * changement de tarif au catalogue.
  */
@@ -113,16 +113,18 @@ class CommandePrixCatalogueHttpTest {
         PublicRequest r = requests.findById(id).orElseThrow();
         assertThat(r.unitPriceSnapshot).isEqualTo(150_000L);
         assertThat(r.durationDays).isEqualTo(5);
-        assertThat(r.subtotalAmount).isEqualTo(750_000L);
+        assertThat(r.durationHours).isEqualTo(40); // 8 h par jour à défaut
+        assertThat(r.priceUnit).isEqualTo("HOUR");
+        assertThat(r.subtotalAmount).isEqualTo(6_000_000L);
         assertThat(r.extraFees).isZero();
-        assertThat(r.totalAmount).isEqualTo(750_000L);
-        assertThat(r.offerAmount).isEqualTo(750_000L);
+        assertThat(r.totalAmount).isEqualTo(6_000_000L);
+        assertThat(r.offerAmount).isEqualTo(6_000_000L);
         assertThat(r.orderedAt).isNotNull();
 
         // Visible par le client…
         mvc.perform(get("/api/requests/mine").header("X-Session-Token", client))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id=='" + id + "')].pricing.total").value(750_000))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].pricing.total").value(6_000_000))
                 .andExpect(jsonPath("$[?(@.id=='" + id + "')].pricing.unitPrice").value(150_000));
 
         // …et par VOLTA, qui ne peut pas proposer un autre prix.
@@ -137,9 +139,9 @@ class CommandePrixCatalogueHttpTest {
         mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("VALIDATED"))
-                .andExpect(jsonPath("$.offerAmount").value(750_000))
+                .andExpect(jsonPath("$.offerAmount").value(6_000_000))
                 .andExpect(jsonPath("$.pricing.unitPrice").value(150_000))
-                .andExpect(jsonPath("$.pricing.total").value(750_000));
+                .andExpect(jsonPath("$.pricing.total").value(6_000_000));
 
         assertThat(requests.findById(id).orElseThrow().rentalRequestId).isNotNull();
 
@@ -158,7 +160,7 @@ class CommandePrixCatalogueHttpTest {
         Equipment eq = engin("eq-cpc-2", 100_000);
         String id = creer(commande(eq.id, "2027-02-01", "2027-02-03", "2", "0"));
         PublicRequest r = requests.findById(id).orElseThrow();
-        assertThat(r.totalAmount).isEqualTo(100_000L * 3 * 2);
+        assertThat(r.totalAmount).isEqualTo(100_000L * 3 * 8 * 2);
 
         mvc.perform(post("/api/public/requests").header("X-Session-Token", client)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -173,6 +175,24 @@ class CommandePrixCatalogueHttpTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"indisponible\",\"refus\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
+    }
+
+    @Test
+    @DisplayName("Les heures saisies par le client sont facturées, dans la limite de la période")
+    void heuresSaisies() throws Exception {
+        Equipment eq = engin("eq-cpc-3", 30_000);
+        String avecHeures = commande(eq.id, "2027-04-01", "2027-04-02", "1", "0")
+                .replace("\"quantity\":\"1\"", "\"quantity\":\"1\",\"hours\":\"12\"");
+        String id = creer(avecHeures);
+        PublicRequest r = requests.findById(id).orElseThrow();
+        assertThat(r.durationHours).isEqualTo(12);
+        assertThat(r.totalAmount).isEqualTo(360_000L);
+
+        String trop = commande(eq.id, "2027-04-01", "2027-04-01", "1", "0")
+                .replace("\"quantity\":\"1\"", "\"quantity\":\"1\",\"hours\":\"25\"");
+        mvc.perform(post("/api/public/requests").header("X-Session-Token", client)
+                        .contentType(MediaType.APPLICATION_JSON).content(trop))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

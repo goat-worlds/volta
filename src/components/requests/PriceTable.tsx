@@ -9,9 +9,10 @@ import type { PriceBreakdown } from '../../services/requests'
  */
 export default function PriceTable({ pricing }: { pricing: PriceBreakdown }) {
   const jours = `${pricing.durationDays} jour${pricing.durationDays > 1 ? 's' : ''}`
+  const heure = pricing.unit === 'HOUR' && pricing.durationHours != null
   const lignes: [string, string][] = [
-    ['Prix proposé par défaut / jour', fmtPrice(pricing.unitPrice)],
-    ['Durée', jours],
+    [heure ? 'Prix proposé par défaut / heure' : 'Prix proposé par défaut / jour', fmtPrice(pricing.unitPrice)],
+    ['Durée', heure ? `${pricing.durationHours} h (${jours})` : jours],
     ...(pricing.quantity > 1 ? [['Quantité', `${pricing.quantity} engins`] as [string, string]] : []),
     ['Sous-total', fmtPrice(pricing.subtotal)],
     ['Frais supplémentaires', fmtPrice(pricing.extraFees)],

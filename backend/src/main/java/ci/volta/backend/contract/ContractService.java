@@ -388,13 +388,16 @@ public class ContractService {
         if (catalogue) {
             // Le prix figé à la commande, jamais celui du catalogue d'aujourd'hui.
             int jours = r.durationDays == null ? 1 : r.durationDays;
+            boolean heure = "HOUR".equals(r.priceUnit) && r.durationHours != null;
+            String duree = heure ? r.durationHours + " h (" + jours + (jours > 1 ? " jours)" : " jour)")
+                    : jours + (jours > 1 ? " jours" : " jour");
             d.amount = r.totalAmount;
-            d.amountNote = Formats.money(r.unitPriceSnapshot) + " par jour × " + jours
-                    + (jours > 1 ? " jours" : " jour")
+            d.amountNote = Formats.money(r.unitPriceSnapshot) + (heure ? " par heure × " + r.durationHours + " h"
+                    : " par jour × " + duree)
                     + (r.orderQuantity != null && r.orderQuantity > 1 ? " × " + r.orderQuantity + " engins" : "")
                     + " — prix catalogue figé à la commande";
-            d.detail("Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))
-             .detail("Durée", jours + (jours > 1 ? " jours" : " jour"))
+            d.detail(heure ? "Prix proposé par défaut / heure" : "Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))
+             .detail("Durée", duree)
              .detail("Quantité", String.valueOf(r.orderQuantity == null ? 1 : r.orderQuantity))
              .detail("Sous-total", Formats.money(r.subtotalAmount))
              .detail("Frais supplémentaires", Formats.money(r.extraFees == null ? 0L : r.extraFees))

@@ -123,8 +123,10 @@ public class TransactionEmails {
     static void priceRows(EmailLayout.Content c, PublicRequest r) {
         if (r.unitPriceSnapshot == null || r.totalAmount == null) return;
         int jours = r.durationDays == null ? 1 : r.durationDays;
-        c.row("Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))
-         .row("Durée", jours + (jours > 1 ? " jours" : " jour"))
+        boolean heure = "HOUR".equals(r.priceUnit) && r.durationHours != null;
+        c.row(heure ? "Prix proposé par défaut / heure" : "Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))
+         .row("Durée", heure ? r.durationHours + " h (" + jours + (jours > 1 ? " jours)" : " jour)")
+                 : jours + (jours > 1 ? " jours" : " jour"))
          .row("Quantité", String.valueOf(r.orderQuantity == null ? 1 : r.orderQuantity))
          .row("Sous-total", Formats.money(r.subtotalAmount))
          .row("Frais supplémentaires", Formats.money(r.extraFees == null ? 0L : r.extraFees))

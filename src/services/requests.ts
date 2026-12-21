@@ -156,10 +156,12 @@ export interface AdminRequestView {
  * Jamais recalculé : si le tarif de l'engin change, la commande garde le sien.
  */
 export interface PriceBreakdown {
-  /** Prix catalogue de l'engin, par jour, à l'instant de la commande. */
+  /** Prix catalogue de l'engin, par heure, à l'instant de la commande. */
   unitPrice: number
-  unit: 'DAY' | string
+  unit: 'HOUR' | 'DAY' | string
   durationDays: number
+  /** Heures facturées (prix à l'heure). */
+  durationHours?: number | null
   quantity: number
   subtotal: number
   extraFees: number
