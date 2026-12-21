@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom'
 import { Package, Receipt, CalendarCheck, CheckCircle2, ArrowRight, Plus } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { quoteRequestsClient, quotesClient, type QuoteRequest, type Quote } from '../../store/quotesClient'
-import { Card, StatCard, EmptyState, LinkButton, PageTitle, QuoteStatusBadge } from '../../components/ui'
+import { Card, StatCard, EmptyState, LinkButton, PageTitle, QuoteStatusBadge, fmtDay, fmtPrice } from '../../components/ui'
+import { useLiveResource } from '../../store/useLiveResource'
+import { etatCommande, type MyRequestView } from '../../services/requests'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 
 /**
  * Tableau de bord client.
@@ -82,6 +85,8 @@ export default function ClientDashboard() {
         </LinkButton>
       </div>
 
+      <MesCommandes />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
@@ -139,5 +144,62 @@ export default function ClientDashboard() {
         )}
       </Card>
     </div>
+  )
+}
+
+/**
+ * Les commandes du client, en tête de son espace.
+ *
+ * Il n'a pas à retenir de numéro : ses commandes sont rattachées à son compte.
+ * Bon de commande et suivi sont à un clic de chaque ligne.
+ */
+function MesCommandes() {
+  const { data } = useLiveResource<MyRequestView[]>('/requests/mine')
+  const commandes = (data ?? []).filter((r) => r.orderedAt)
+  if (data && commandes.length === 0) return null
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-acier-900">Mes commandes</h2>
+        <Link to="/client/demandes" className="text-sm font-semibold text-btp-700 hover:underline">
+          Tout voir
+        </Link>
+      </div>
+      {!data ? (
+        <p className="mt-3 text-sm text-slate-500">Chargement…</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-slate-100">
+          {commandes.slice(0, 5).map((r) => {
+            const etat = etatCommande(r)
+            const total = r.pricing?.total ?? r.offerAmount
+            return (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-slate-500">{r.reference}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${etat.classe}`}>{etat.libelle}</span>
+                  </div>
+                  <div className="mt-0.5 truncate font-medium text-acier-900">{r.subject}</div>
+                  <div className="text-xs text-slate-500">
+                    Commandée le {fmtDay(r.orderedAt ?? r.createdAt)}
+                    {total != null ? ` · ${fmtPrice(total)}` : ''}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <OrderFormLink requestId={r.id} reference={r.reference} orderedAt={r.orderedAt} />
+                  <LinkButton
+                    to={`/suivi?ref=${encodeURIComponent(r.reference)}&token=${encodeURIComponent(r.trackingToken)}`}
+                    tone="secondary"
+                    size="sm"
+                  >
+                    Suivre
+                  </LinkButton>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
   )
 }

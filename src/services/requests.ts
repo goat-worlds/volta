@@ -281,6 +281,23 @@ export interface MyRequestView {
   pricing?: PriceBreakdown | null
 }
 
+/** Où en est une commande, dit au client avec ses mots. */
+export function etatCommande(r: { status: RequestStatus }): { libelle: string; classe: string } {
+  switch (r.status) {
+    case 'VALIDATED':
+    case 'MATCHED':
+      return { libelle: 'Confirmée', classe: 'bg-emerald-50 text-emerald-700' }
+    case 'MISSION':
+      return { libelle: 'En cours', classe: 'bg-blue-50 text-blue-700' }
+    case 'DONE':
+      return { libelle: 'Terminée', classe: 'bg-slate-100 text-slate-700' }
+    case 'CLOSED':
+      return { libelle: 'Refusée', classe: 'bg-red-50 text-red-700' }
+    default:
+      return { libelle: 'En attente de confirmation', classe: 'bg-amber-50 text-amber-800' }
+  }
+}
+
 /** Après avoir accepté, le client passe la commande : VOLTA la reçoit avec son bon de commande. */
 export const orderRequest = (id: string) => apiPost<MyRequestView>(`/requests/${id}/order`)
 

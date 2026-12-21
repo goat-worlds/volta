@@ -10,6 +10,7 @@ import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brou
 import { createRequest, type RequestReceipt } from '../../services/requests'
 import { RequestVerification } from '../../components/requests/RequestVerification'
 import PriceTable from '../../components/requests/PriceTable'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import { Card, EmptyState, LevelBadge, Modal, fmtPrice } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import TechnicalSpecs from '../../components/equipment/TechnicalSpecs'
@@ -386,15 +387,23 @@ export default function EquipmentDetail() {
                 {recu.trackingCode}
               </span>
             </div>
-            <p className="text-xs text-papier-600">
-              Conservez-la : elle seule ouvre le suivi de votre demande.
-            </p>
+            <OrderFormLink requestId={recu.id} reference={recu.reference} orderedAt={estimation ? recu.createdAt : null} />
             <Link
-              to={`/suivi?ref=${encodeURIComponent(recu.reference)}&token=${encodeURIComponent(recu.trackingToken)}`}
+              to="/client"
               className="rounded-lg bg-acier-900 py-2.5 font-semibold text-white transition hover:bg-acier-800"
             >
-              Suivre ma demande
+              Voir mes commandes
             </Link>
+            <Link
+              to={`/suivi?ref=${encodeURIComponent(recu.reference)}&token=${encodeURIComponent(recu.trackingToken)}`}
+              className="text-sm font-semibold text-btp-700 hover:underline"
+            >
+              Suivre ma commande
+            </Link>
+            <p className="text-xs text-papier-600">
+              Pas besoin de retenir ce numéro : la commande est dans votre espace, et le lien de suivi
+              est dans l’e-mail reçu.
+            </p>
           </div>
         ) : (
         <form onSubmit={submit} className="grid gap-3">

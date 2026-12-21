@@ -6,7 +6,7 @@ import { quoteRequestsClient, quotesClient, type Quote, type QuoteRequest } from
 import { Card, CopyRef, EmptyState, PageTitle, QuoteStatusBadge, displayQuoteRequestStatus, fmtDay, fmtPrice } from '../../components/ui'
 import ContractLink, { useContracts } from '../../components/contrat/ContractLink'
 import { useToast } from '../../components/feedback/Toaster'
-import { orderRequest, respondToRequest, type MyRequestView } from '../../services/requests'
+import { orderRequest, respondToRequest, type MyRequestView, etatCommande } from '../../services/requests'
 import OrderFormLink from '../../components/contrat/OrderFormLink'
 import PriceTable from '../../components/requests/PriceTable'
 import { useLiveResource } from '../../store/useLiveResource'
@@ -215,6 +215,13 @@ Indiquez brièvement pourquoi (facultatif).`,
                       Déposée le {fmtDay(d.createdAt)}
                       {d.location ? ` · ${d.location}` : ''}
                     </div>
+                    {d.pricing && (
+                      <div className="mt-1">
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${etatCommande(d).classe}`}>
+                          Commande {etatCommande(d).libelle.toLowerCase()}
+                        </span>
+                      </div>
+                    )}
                     {d.pricing && (
                       <div className="mt-2 max-w-sm">
                         <PriceTable pricing={d.pricing} />
