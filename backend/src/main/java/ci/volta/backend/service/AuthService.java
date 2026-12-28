@@ -286,7 +286,7 @@ public class AuthService {
     }
 
     /** L'état d'un parcours d'inscription (écran rechargé). */
-    @Transactional(readOnly = true)
+    @Transactional
     public SignupPending signupStatus(String flowId) {
         return SignupPending.of(accountCodes.view(
                 accountCodes.lockFlow(flowId, ci.volta.backend.model.AccountCode.SIGNUP)));
