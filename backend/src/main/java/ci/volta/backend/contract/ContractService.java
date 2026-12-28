@@ -302,6 +302,14 @@ public class ContractService {
             default -> "Demande " + c.sourceReference + " validée";
         };
         ContractData d = b.data;
+        // Une demande commandée part avec son bon de commande, dans le même message.
+        List<TransactionEmails.File> pieces = new java.util.ArrayList<>(List.of(new TransactionEmails.File(fileName, pdf)));
+        if (BookingContract.PUBLIC_REQUEST.equals(c.sourceType)) {
+            requests.findById(c.sourceId).filter(r -> r.orderedAt != null).ifPresent(r -> {
+                Pdf bon = orderForm(r);
+                pieces.add(new TransactionEmails.File(bon.fileName(), bon.bytes()));
+            });
+        }
         emails.send("contract." + c.sourceType.toLowerCase(), subject, b.contact, "Suivre ma demande", b.clientUrl,
                 b.consoleUrl, content -> {
                     if (d.amount != null) content.price(Formats.money(d.amount), d.amountNote);
@@ -309,8 +317,10 @@ public class ContractService {
                     for (ContractData.Line l : d.details) {
                         if (!"Référence".equals(l.label())) content.row(l.label(), l.value());
                     }
-                    content.row("Contrat", fileName + " (joint)");
-                }, title, List.of(new TransactionEmails.File(fileName, pdf)));
+                    for (TransactionEmails.File f : pieces) {
+                        content.row(f.name().startsWith("VOLTA-contrat") ? "Contrat" : "Bon de commande", f.name() + " (joint)");
+                    }
+                }, title, pieces);
         c.emailedAt = Instant.now();
         contracts.save(c);
         audit.record("CONTRACT_EMAILED", "CONTRACT", c.id, c.reference, "client et équipe");
@@ -415,6 +425,7 @@ public class ContractService {
         } else {
             d.detail("Quantité", payload(r, "quantity"))
              .detail("Durée", payload(r, "duration"))
+             .detail("Détail du prix", r.offerDetail)
              .detail("Statut", "Proposition acceptée par le client");
         }
         commonConditions(d, sale);

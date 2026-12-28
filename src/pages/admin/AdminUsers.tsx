@@ -1,3 +1,4 @@
+import VilleInput from '../../components/VilleInput'
 import { useState } from 'react'
 import { Pencil, UserPlus } from 'lucide-react'
 import { useStore, type UserInput } from '../../store/StoreContext'
@@ -196,8 +197,8 @@ export default function AdminUsers() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={label}>Ville</label>
-                <input className={field} value={editing.form.city ?? ''} onChange={(e) => set({ city: e.target.value })} />
+                <label className={label} htmlFor="compte-ville">Ville</label>
+                <VilleInput id="compte-ville" className={field} value={editing.form.city ?? ''} onChange={(city) => set({ city })} />
               </div>
               {!editing.id && (
                 <div>

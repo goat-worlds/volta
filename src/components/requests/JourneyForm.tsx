@@ -20,6 +20,10 @@ import {
   TagsField,
   TextAreaField,
   TextField,
+  VilleField,
+  CompteurField,
+  CompteursField,
+  DureeField,
 } from './fields'
 
 /**
@@ -73,6 +77,14 @@ function renderField(
       return <TextAreaField {...common} placeholder={field.placeholder} />
     case 'select':
       return <SelectField {...common} options={options} />
+    case 'ville':
+      return <VilleField {...common} placeholder={field.placeholder} />
+    case 'compteur':
+      return <CompteurField {...common} />
+    case 'duree':
+      return <DureeField {...common} />
+    case 'compteurs':
+      return <CompteursField {...common} options={options} />
     case 'checkbox':
       return <CheckboxField name={field.name} label={field.label} help={field.help} value={value} onChange={onChange} />
     case 'tags':
@@ -94,7 +106,7 @@ function renderField(
 function missingMessage(field: FieldDef): string {
   const label = field.label.toLowerCase()
   if (field.kind === 'file') return `Joignez ${label} : c’est la pièce sur laquelle on vous lira.`
-  if (field.kind === 'tags') return `Choisissez au moins une option (${label}).`
+  if (field.kind === 'tags' || field.kind === 'compteurs') return `Choisissez au moins une option (${label}).`
   if (field.kind === 'select') return `Choisissez une option : ${label}.`
   if (field.kind === 'date') return `Indiquez ${label}, même approximative.`
   return `Il nous faut ${label} pour traiter votre demande.`
@@ -156,6 +168,9 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
    */
   const { currentUser, equipment } = useStore()
   const [values, setValues] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(
+      journey.steps.flatMap((s) => s.fields).filter((f) => f.defaut).map((f) => [f.name, f.defaut as string]),
+    ),
     ...contactDefaults(visitor, currentUser),
     ...brouillon?.values,
   }))
@@ -302,13 +317,16 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
         email: values.contactEmail ?? '',
         city: values.contactCity ?? '',
       }
+      // L'engin choisi dans la liste part avec son nom : son identifiant ne dit rien à personne.
+      const engin = equipment.find((e) => e.id === values.equipmentId)
+      const reponses = engin ? { ...values, equipmentName: engin.name } : values
       const receipt = await createRequest({
         kind: journey.kind,
         intent: journey.intent,
-        subject: journey.subject(values),
+        subject: journey.subject(reponses),
         location: values.siteLocation || values.city || values.contactCity || '',
         contact,
-        payload: values,
+        payload: reponses,
         attachments: collectAttachments(),
       })
       // Retenu seulement maintenant : garder les coordonnées d'un formulaire

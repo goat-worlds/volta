@@ -112,7 +112,7 @@ export default function ClientQuoteRequests() {
    * rouvre. Refusée, la demande reste affichée, clôturée, avec le prix qu'on
    * lui avait proposé — elle n'est pas retirée de l'espace.
    */
-  /** Second geste après l'acceptation : la commande, que VOLTA reçoit avec son bon de commande. */
+  /** Pour les propositions acceptées avant que l'acceptation ne vaille commande. */
   const commander = async (d: MyRequestView) => {
     const ok = window.confirm(
       `Passer la commande ${d.reference}${d.offerAmount != null ? ` pour ${fmtPrice(d.offerAmount)}` : ''} ?\n\nVOLTA la reçoit aussitôt avec votre bon de commande.`,
@@ -132,7 +132,12 @@ export default function ClientQuoteRequests() {
 
   const repondre = async (d: MyRequestView, accepted: boolean) => {
     let motif = ''
-    if (!accepted) {
+    if (accepted) {
+      const ok = window.confirm(
+        `Accepter et commander ${d.reference}${d.offerAmount != null ? ` pour ${fmtPrice(d.offerAmount)}` : ''} ?\n\nVOLTA reçoit aussitôt votre commande.`,
+      )
+      if (!ok) return
+    } else {
       const saisi = window.prompt(
         `Refuser la proposition pour ${d.reference} ?
 
@@ -146,7 +151,7 @@ Indiquez brièvement pourquoi (facultatif).`,
       const maj = await respondToRequest(d.id, accepted, motif)
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
       if (accepted) {
-        toast.success('Proposition acceptée', `${d.reference} — il ne reste plus qu’à passer la commande.`)
+        toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Le bon de commande est téléchargeable.`)
       } else {
         toast.info('Proposition refusée', `${d.reference} a été clôturée.`)
       }
@@ -160,6 +165,13 @@ Indiquez brièvement pourquoi (facultatif).`,
   const equipmentName = (id: string) => equipment.find((e) => e.id === id)?.name ?? 'Équipement'
 
   const visible = filter === 'all' ? requests : requests.filter((r) => r.status === filter)
+
+  // Un dossier fini passe dans l'historique, il ne disparaît pas.
+  const fini = (d: MyRequestView) => d.status === 'DONE' || d.status === 'CLOSED'
+  const groupes = [
+    { titre: 'Mes demandes en cours', dossiers: parcours.filter((d) => !fini(d)) },
+    { titre: 'Historique', dossiers: parcours.filter(fini) },
+  ]
 
   const tabs: { key: typeof filter; label: string }[] = [
     { key: 'all', label: 'Toutes' },
@@ -190,13 +202,13 @@ Indiquez brièvement pourquoi (facultatif).`,
           Avant le tableau, et hors des onglets : ceux-ci filtrent sur les
           statuts de la table des devis, que ces demandes-là n'ont pas. Les y
           soumettre les aurait fait disparaître au premier filtre. */}
-      {parcours.length > 0 && (
-        <section>
+      {groupes.map(({ titre, dossiers }) => dossiers.length > 0 && (
+        <section key={titre}>
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-500">
-            Mes demandes déposées
+            {titre} ({dossiers.length})
           </h2>
           <div className="grid gap-3">
-            {parcours.map((d) => {
+            {dossiers.map((d) => {
               const origine = intentById(d.intent as IntentId)
               return (
                 <Card
@@ -238,6 +250,9 @@ Indiquez brièvement pourquoi (facultatif).`,
                         )}
                       </div>
                     )}
+                    {d.offerDetail && (
+                      <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{d.offerDetail}</p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Les deux boutons n'existent qu'au moment où le dossier
@@ -251,7 +266,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                           onClick={() => void repondre(d, true)}
                           className="rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600 disabled:opacity-50"
                         >
-                          Accepter
+                          Accepter et commander
                         </button>
                         <button
                           type="button"
@@ -305,7 +320,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                       l'atteste pas lui-même. */}
                   {(d.status === 'MISSION' || d.status === 'DONE') && (
                     <div className="mt-3 w-full">
-                      <ProofPanel requestId={d.id} peutDeposer={false} />
+                      <ProofPanel requestId={d.id} peutDeposer={false} exigence="close" />
                     </div>
                   )}
                 </Card>
@@ -313,7 +328,7 @@ Indiquez brièvement pourquoi (facultatif).`,
             })}
           </div>
         </section>
-      )}
+      ))}
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => {

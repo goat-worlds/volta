@@ -72,7 +72,7 @@ public class PublicRequestController {
     public record CloseBody(String note, boolean refus) {
     }
 
-    public record ProposeBody(Long amount, String note) {
+    public record ProposeBody(Long amount, String note, String detail) {
     }
 
     public record RespondBody(boolean accepted, String motif) {
@@ -151,7 +151,7 @@ public class PublicRequestController {
     public PublicRequestService.AdminView propose(@PathVariable String id,
                                                   @RequestBody ProposeBody body) {
         return service.propose(id, body == null ? null : body.amount(),
-                body == null ? null : body.note());
+                body == null ? null : body.note(), body == null ? null : body.detail());
     }
 
     /** Démarrer la prestation, puis la clore. */

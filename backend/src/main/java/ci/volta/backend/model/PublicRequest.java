@@ -81,6 +81,13 @@ public class PublicRequest {
     public Long offerAmount;
 
     /**
+     * Le calcul du prix proposé, une ligne par poste. Écrit une fois avec le
+     * prix ; le client, le bon de commande et le contrat lisent ce même texte.
+     */
+    @jakarta.persistence.Column(length = 2000)
+    public String offerDetail;
+
+    /**
      * Le compte qui a déposé la demande, s'il y en avait un.
      *
      * La demande ne portait que des coordonnées : nom, téléphone, courriel.

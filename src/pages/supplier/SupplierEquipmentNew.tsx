@@ -1,3 +1,5 @@
+import Stepper from '../../components/Stepper'
+import VilleInput from '../../components/VilleInput'
 import { useRef, useState } from 'react'
 import { apiPost } from '../../store/api'
 import { useNavigate } from 'react-router-dom'
@@ -230,7 +232,7 @@ export default function SupplierEquipmentNew() {
               </div>
               <div>
                 <label className={label} htmlFor="eq-prix">Prix affiché / heure (FCFA) *</label>
-                <input id="eq-prix" type="number" min={1} placeholder="ex : 25 000" required className={input + bord('pricePerDay')} value={form.pricePerDay} onChange={(e) => setForm({ ...form, pricePerDay: e.target.value })} />
+                <Stepper id="eq-prix" label="prix affiché par heure" min={0} max={99_999_999} step={1000} invalid={tente && Boolean(erreurs.pricePerDay)} value={form.pricePerDay} onChange={(pricePerDay) => setForm((f) => ({ ...f, pricePerDay }))} />
                 {erreurDe('pricePerDay')}
                 <p className="mt-1 text-xs text-slate-500">
                   C’est la première proposition faite au client.
@@ -238,16 +240,7 @@ export default function SupplierEquipmentNew() {
               </div>
               <div>
                 <label className={label} htmlFor="eq-plancher">Votre prix minimum / heure (FCFA) *</label>
-                <input
-                  id="eq-plancher"
-                  type="number"
-                  min={1}
-                  required
-                  placeholder="ex : 20 000"
-                  className={input + bord('priceFloor')}
-                  value={form.priceFloor}
-                  onChange={(e) => setForm({ ...form, priceFloor: e.target.value })}
-                />
+                <Stepper id="eq-plancher" label="prix minimum par heure" min={0} max={99_999_999} step={1000} invalid={tente && Boolean(erreurs.priceFloor)} value={form.priceFloor} onChange={(priceFloor) => setForm((f) => ({ ...f, priceFloor }))} />
                 {erreurDe('priceFloor')}
                 {/* Dit explicitement, parce que c'est la question que se pose
                     tout fournisseur avant de l'écrire : le client ne le voit
@@ -258,7 +251,7 @@ export default function SupplierEquipmentNew() {
               </div>
               <div>
                 <label className={label} htmlFor="eq-lieu">Localisation *</label>
-                <input id="eq-lieu" required placeholder="ex : Yopougon, Abidjan" className={input + bord('location')} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+                <VilleInput id="eq-lieu" required className={input + bord('location')} value={form.location} onChange={(location) => setForm((f) => ({ ...f, location }))} />
                 {erreurDe('location')}
               </div>
               <div>

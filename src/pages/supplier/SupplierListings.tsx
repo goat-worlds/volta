@@ -5,7 +5,7 @@ import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
 import { Button, Card, EmptyState, LiveBadge, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
-import { SelectField, TextAreaField, TextField, CheckboxField } from '../../components/requests/fields'
+import { SelectField, TextAreaField, TextField, CheckboxField, VilleField } from '../../components/requests/fields'
 import { LISTING_CONDITION, LISTING_STATUS, PURCHASE_STAGE } from '../../lib/statuses'
 import {
   createListing,
@@ -264,7 +264,7 @@ export default function SupplierListings() {
             <TextField name="year" label="Année" type="number" value={form.year?.toString() ?? ''} onChange={(v) => set('year', v ? Number(v) : null)} />
             <TextField name="hours" label="Heures" type="number" value={form.hours?.toString() ?? ''} onChange={(v) => set('hours', v ? Number(v) : null)} />
           </div>
-          <TextField name="location" label="Localisation" required value={form.location} onChange={(v) => set('location', v)} placeholder="Abidjan, Côte d'Ivoire" />
+          <VilleField name="location" label="Localisation" required value={form.location} onChange={(v) => set('location', v)} />
           <TextField name="askingPrice" label="Prix demandé (FCFA)" type="number" required value={form.askingPrice ? String(form.askingPrice) : ''} onChange={(v) => set('askingPrice', Number(v) || 0)} />
           <CheckboxField name="negotiable" label="Prix négociable" value={form.negotiable ? 'oui' : ''} onChange={(v) => set('negotiable', v === 'oui')} />
           <TextAreaField name="description" label="Description" value={form.description} onChange={(v) => set('description', v)} help="État, entretien, équipements, ce qui est inclus." />

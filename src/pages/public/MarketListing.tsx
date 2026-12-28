@@ -20,7 +20,7 @@ import type { PublicListing, PurchaseRequest } from '../../store/types'
 import { getListing, requestOffer } from '../../services/market'
 import { trackViewItem } from '../../lib/analytics'
 import { LISTING_CONDITION } from '../../lib/statuses'
-import { TextAreaField, TextField } from '../../components/requests/fields'
+import { TextAreaField, TextField, CompteurField, VilleField } from '../../components/requests/fields'
 import { fmtPrice } from '../../components/ui'
 import { NotFound } from '../errors'
 import RequestTimeline from '../../components/requests/RequestTimeline'
@@ -361,8 +361,8 @@ export default function MarketListing() {
                   <TextField name="contactEmail" label="Email" type="email" required value={values.contactEmail} onChange={set('contactEmail')} error={errors.contactEmail} />
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField name="contactCity" label="Ville" value={values.contactCity} onChange={set('contactCity')} />
-                  <TextField name="quantity" label="Quantité" type="number" required value={values.quantity} onChange={set('quantity')} error={errors.quantity} />
+                  <VilleField name="contactCity" label="Ville" value={values.contactCity} onChange={set('contactCity')} />
+                  <CompteurField name="quantity" label="Quantité" required value={values.quantity} onChange={set('quantity')} error={errors.quantity} />
                 </div>
                 <TextAreaField name="message" label="Votre besoin" rows={3} placeholder="Délai, livraison, financement, questions sur l’état…" value={values.message} onChange={set('message')} />
 

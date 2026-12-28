@@ -20,6 +20,8 @@ import {
 } from '../../services/requests'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
 import ProofPanel from '../../components/requests/ProofPanel'
+import ProposerPrix from '../../components/requests/ProposerPrix'
+import { reponsesDe } from '../../lib/reponses'
 import PriceTable from '../../components/requests/PriceTable'
 import ContactVolta from '../../components/ContactVolta'
 
@@ -50,7 +52,6 @@ import ContactVolta from '../../components/ContactVolta'
  */
 function DemandesTransmises() {
   const [rows, setRows] = useState<AdminRequestView[] | null>(null)
-  const [montants, setMontants] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const toast = useToast()
 
@@ -154,36 +155,6 @@ function DemandesTransmises() {
                       </button>
                     </>
                   )}
-                  {aChiffrer && (
-                    <>
-                      <label className="sr-only" htmlFor={`prix-${r.id}`}>
-                        Votre prix pour {r.reference}
-                      </label>
-                      <input
-                        id={`prix-${r.id}`}
-                        type="number"
-                        min={1}
-                        placeholder="Prix en FCFA"
-                        value={montants[r.id] ?? ''}
-                        onChange={(e) => setMontants((m) => ({ ...m, [r.id]: e.target.value }))}
-                        className="w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200"
-                      />
-                      <button
-                        type="button"
-                        disabled={busy === r.id || !(Number(montants[r.id]) > 0)}
-                        onClick={() =>
-                          void agir(
-                            r.id,
-                            () => proposeOnRequest(r.id, Number(montants[r.id])),
-                            'Proposition envoyée au client',
-                          )
-                        }
-                        className="rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600 disabled:opacity-50"
-                      >
-                        Proposer
-                      </button>
-                    </>
-                  )}
                   {accepte && (
                     <button
                       type="button"
@@ -206,6 +177,26 @@ function DemandesTransmises() {
                   )}
                 </div>
               </div>
+
+              {!commande && reponsesDe(r).length > 0 && (
+                <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {reponsesDe(r).map(([libelle, valeur]) => (
+                    <div key={libelle} className="rounded-lg bg-slate-50 px-3 py-2">
+                      <dt className="text-xs font-semibold text-slate-500">{libelle}</dt>
+                      <dd className="mt-0.5 whitespace-pre-wrap text-sm text-acier-900">{valeur}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {aChiffrer && (
+                <ProposerPrix
+                  request={r}
+                  busy={busy === r.id}
+                  onEnvoyer={(montant, detail) =>
+                    void agir(r.id, () => proposeOnRequest(r.id, montant, detail), 'Proposition envoyée au client')
+                  }
+                />
+              )}
 
               {/* Les pièces n'apparaissent qu'une fois la prestation lancée :
                   avant, il n'y a rien à prouver. */}

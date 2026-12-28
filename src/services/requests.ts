@@ -155,6 +155,8 @@ export interface AdminRequestView {
   supplierDecision?: 'ACCEPTED' | 'REFUSED' | null
   /** Quand le client a signé (coché « J'accepte ») son bon de commande. */
   clientSignedAt?: string | null
+  /** Le calcul du prix proposé, une ligne par poste. */
+  offerDetail?: string | null
 }
 
 export type ManagementMode = 'VOLTA_MANAGED' | 'SUPPLIER_MANAGED'
@@ -253,8 +255,8 @@ export const acceptOrder = (id: string, note?: string) =>
   apiPost<AdminRequestView>(`/admin/requests/${id}/accept-order`, { note })
 
 /** Le prix : par VOLTA si elle a pris en charge, par le fournisseur si elle a transmis. */
-export const proposeOnRequest = (id: string, amount: number, note?: string) =>
-  apiPost<AdminRequestView>(`/requests/${id}/propose`, { amount, note })
+export const proposeOnRequest = (id: string, amount: number, detail?: string) =>
+  apiPost<AdminRequestView>(`/requests/${id}/propose`, { amount, detail })
 
 export const startRequest = (id: string) => apiPost<AdminRequestView>(`/requests/${id}/start`)
 
@@ -290,6 +292,8 @@ export interface MyRequestView {
   pricing?: PriceBreakdown | null
   /** Quand le client a signé (coché « J'accepte ») son bon de commande. */
   clientSignedAt?: string | null
+  /** Le calcul du prix proposé, une ligne par poste. */
+  offerDetail?: string | null
 }
 
 /** Où en est une commande, dit au client avec ses mots. */

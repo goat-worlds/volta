@@ -205,10 +205,12 @@ public class TransactionEmails {
     }
 
     public void requestQuoteSent(PublicRequest r) {
+        // Le bouton mène là où l'on accepte ; le suivi public ne montre pas le prix.
         send("request.quote", "VOLTA | Proposition pour " + r.reference, Contact.of(r),
-                "Voir la proposition", track(r), consoleLink("/admin/demandes", r.reference),
+                "Voir la proposition", has(r.clientId) ? site + "/client/demandes" : track(r), consoleLink("/admin/demandes", r.reference),
                 c -> {
                     c.price(Formats.money(r.offerAmount), "Montant proposé");
+                    c.row("Détail du prix", r.offerDetail);
                     requestRows(c, r, "Proposition envoyée, en attente de votre réponse");
                 }, "Proposition envoyée", List.of());
     }

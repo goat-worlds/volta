@@ -336,4 +336,32 @@ class CommandePrixCatalogueHttpTest {
         mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    @DisplayName("VOLTA clôt sans bon signé, le fournisseur non ; le dossier reste chez le client et l'admin")
+    void clotureSansPiece() throws Exception {
+        String fournisseur = tokenFor("cpc-supplier", "SUPPLIER");
+        Equipment eq = engin("eq-cpc-clore", 10_000);
+        String id = creer(commande(eq.id, "2027-03-10", "2027-03-11", "1", "1"));
+        PublicRequest r = requests.findById(id).orElseThrow();
+        r.status = "MISSION";
+        r.supplierId = "u-cpc-supplier";
+        requests.save(r);
+
+        mvc.perform(post("/api/requests/" + id + "/complete").header("X-Session-Token", fournisseur))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/requests/" + id + "/complete").header("X-Session-Token", client))
+                .andExpect(status().isForbidden());
+        assertThat(requests.findById(id).orElseThrow().status).isEqualTo("MISSION");
+
+        mvc.perform(post("/api/requests/" + id + "/complete").header("X-Session-Token", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DONE"));
+        assertThat(requests.findById(id).orElseThrow().notes).contains("sans pièce", "Bon de livraison");
+
+        mvc.perform(get("/api/requests/mine").header("X-Session-Token", client))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].status").value("DONE"));
+        mvc.perform(get("/api/admin/requests").header("X-Session-Token", admin))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].status").value("DONE"));
+    }
 }

@@ -9,6 +9,9 @@
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { FileCheck2, Upload, X } from 'lucide-react'
+import VilleInput from '../VilleInput'
+import Stepper from '../Stepper'
+import { lireCompteurs, lireDuree, type UniteDuree } from '../../lib/chiffrage'
 import { formatSize, parseAttachment, removeAttachment, saveAttachment } from '../../services/attachments'
 
 const CONTROL =
@@ -89,6 +92,87 @@ export function TextField({
         onChange={(e) => onChange(e.target.value)}
         className={`${CONTROL} ${error ? CONTROL_INVALID : ''}`}
       />
+    </Label>
+  )
+}
+
+/** Ville choisie dans la liste, ou ajoutée si elle n'y figure pas. */
+export function VilleField({ placeholder, ...props }: BaseProps & { placeholder?: string }) {
+  const { name, label, required, help, error, value, onChange } = props
+  return (
+    <Label htmlFor={name} label={label} required={required} help={help} error={error}>
+      <VilleInput
+        id={name}
+        name={name}
+        value={value}
+        placeholder={placeholder}
+        invalid={Boolean(error)}
+        onChange={onChange}
+        className={`${CONTROL} ${error ? CONTROL_INVALID : ''}`}
+      />
+    </Label>
+  )
+}
+
+/** Une quantité, un effectif : − et +. */
+export function CompteurField(props: BaseProps) {
+  const { name, label, required, help, error, value, onChange } = props
+  return (
+    <Label htmlFor={name} label={label} required={required} help={help} error={error}>
+      <Stepper id={name} name={name} label={label} max={9999} value={value} onChange={onChange} invalid={Boolean(error)} />
+    </Label>
+  )
+}
+
+/** « 5 mois » : un nombre et son unité, lisibles par le calcul du prix. */
+export function DureeField(props: BaseProps) {
+  const { name, label, required, help, error, value, onChange } = props
+  const lu = lireDuree(value)
+  const unite = lu?.unite ?? ((value.trim() || 'jours') as UniteDuree)
+  return (
+    <Label htmlFor={name} label={label} required={required} help={help} error={error}>
+      <div className="grid grid-cols-[1fr_8rem] gap-2">
+        <Stepper id={name} name={name} label={label} max={999} value={lu ? String(lu.n) : ''} onChange={(n) => onChange(`${n} ${unite}`.trim())} invalid={Boolean(error)} />
+        <select
+          aria-label={`Unité : ${label}`}
+          value={unite}
+          onChange={(e) => onChange(`${lu?.n ?? 1} ${e.target.value}`)}
+          className={CONTROL}
+        >
+          <option value="jours">jour(s)</option>
+          <option value="semaines">semaine(s)</option>
+          <option value="mois">mois</option>
+        </select>
+      </div>
+    </Label>
+  )
+}
+
+/** Une quantité par option. Rien à cocher d'abord : 0 veut dire « pas besoin ». */
+export function CompteursField({ options, ...props }: BaseProps & { options: FieldOption[] }) {
+  const { name, label, required, help, error, value, onChange } = props
+  const lus = new Map(lireCompteurs(value).map((x) => [x.label, x.n]))
+  const poser = (option: string, n: number) =>
+    onChange(
+      options
+        .map((o) => [o.value, o.value === option ? n : (lus.get(o.value) ?? 0)] as const)
+        .filter(([, q]) => q > 0)
+        .map(([l, q]) => `${q} ${l}`)
+        .join(';'),
+    )
+  return (
+    <Label htmlFor={name} label={label} required={required} help={help} error={error}>
+      <div id={name} className="grid gap-2 sm:grid-cols-2">
+        {options.map((o) => {
+          const n = lus.get(o.value) ?? 0
+          return (
+            <div key={o.value} className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${n > 0 ? 'border-btp-400 bg-btp-50/40' : 'border-slate-200'}`}>
+              <span className="text-sm font-medium text-acier-900">{o.label}</span>
+              <Stepper className="max-w-[8.5rem]" label={o.label} min={0} max={99} value={String(n)} onChange={(v) => poser(o.value, Number(v) || 0)} />
+            </div>
+          )
+        })}
+      </div>
     </Label>
   )
 }

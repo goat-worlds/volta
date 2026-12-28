@@ -18,8 +18,15 @@ export type FieldKind =
   | 'text'
   | 'textarea'
   | 'select'
+  | 'ville'
   | 'date'
   | 'number'
+  /** Un nombre qu'on compte (quantité, effectif) : boutons − et +. */
+  | 'compteur'
+  /** Une quantité par option : « 2 Pelle hydraulique;1 Grue ». */
+  | 'compteurs'
+  /** Un nombre et son unité : « 5 mois ». */
+  | 'duree'
   | 'tel'
   | 'email'
   | 'checkbox'
@@ -40,6 +47,8 @@ export interface FieldDef {
   accept?: string
   /** Nombre maximal de choix, pour un champ à pastilles. */
   max?: number
+  /** Valeur de départ, visible et modifiable. */
+  defaut?: string
   /**
    * Liste puisée dans les données plutôt qu'écrite ici.
    *
@@ -227,7 +236,7 @@ const CONTACT_STEP: StepDef = {
       placeholder: 'Votre numéro, 10 chiffres',
     },
     { name: 'contactEmail', label: 'Email', kind: 'email', required: true },
-    { name: 'contactCity', label: 'Localisation', kind: 'text', required: true },
+    { name: 'contactCity', label: 'Localisation', kind: 'ville', required: true },
   ],
 }
 
@@ -252,7 +261,7 @@ const RENT: Journey = {
       ? `Le chantier est à ${v.siteLocation}${v.siteType ? `, en ${v.siteType.toLowerCase()}` : ''}.`
       : null,
     v.startDate
-      ? `J’en ai besoin à partir du ${frenchDate(v.startDate)}${v.duration ? `, pour ${v.duration}` : ''}.`
+      ? `J’en ai besoin à partir du ${frenchDate(v.startDate)}${v.endDate ? `, jusqu’au ${frenchDate(v.endDate)}` : ''}.`
       : null,
     // L'opérateur n'est plus mentionné : toutes les locations VOLTA se font
     // avec, il n'y a donc rien à demander ni à répéter au client.
@@ -272,32 +281,18 @@ const RENT: Journey = {
           placeholder: 'Pelle hydraulique, camion benne…',
         },
         {
-          name: 'category',
-          label: 'Catégorie',
-          kind: 'select',
-          options: EQUIPMENT_CATEGORIES,
-          required: true,
-        },
-        {
           name: 'brandModel',
           label: 'Marque / modèle',
           kind: 'text',
           help: 'Si vous avez une préférence.',
         },
-        { name: 'quantity', label: 'Quantité', kind: 'number', required: true },
-        {
-          name: 'duration',
-          label: 'Durée',
-          kind: 'text',
-          required: true,
-          placeholder: '3 semaines',
-        },
+        { name: 'quantity', label: 'Quantité', kind: 'compteur', defaut: '1', required: true },
         { name: 'startDate', label: 'Date de début', kind: 'date', required: true },
-        { name: 'endDate', label: 'Date de fin', kind: 'date' },
+        { name: 'endDate', label: 'Date de fin', kind: 'date', required: true },
         {
           name: 'siteLocation',
           label: 'Localisation du chantier',
-          kind: 'text',
+          kind: 'ville',
           required: true,
           full: true,
         },
@@ -377,7 +372,7 @@ const BUY: Journey = {
           required: true,
         },
         { name: 'brandModel', label: 'Marque / modèle', kind: 'text' },
-        { name: 'quantity', label: 'Quantité', kind: 'number', required: true },
+        { name: 'quantity', label: 'Quantité', kind: 'compteur', defaut: '1', required: true },
         {
           name: 'condition',
           label: 'État souhaité',
@@ -452,13 +447,6 @@ const PIECES: Journey = {
           required: true,
           help: 'Par exemple : Komatsu PC210LC-8.',
         },
-        {
-          name: 'category',
-          label: 'Catégorie',
-          kind: 'select',
-          options: EQUIPMENT_CATEGORIES,
-          required: true,
-        },
         { name: 'machineYear', label: 'Année', kind: 'text' },
         {
           name: 'serialNumber',
@@ -478,7 +466,7 @@ const PIECES: Journey = {
           kind: 'text',
           help: 'Si vous l’avez relevée sur l’ancienne pièce ou au catalogue.',
         },
-        { name: 'quantity', label: 'Quantité', kind: 'number', required: true },
+        { name: 'quantity', label: 'Quantité', kind: 'compteur', defaut: '1', required: true },
         {
           name: 'condition',
           label: 'État accepté',
@@ -529,14 +517,12 @@ const TECHNICIAN: Journey = {
     'VOLTA recherche dans son vivier le profil correspondant et vous adresse une proposition.',
   subject: (v) => `Technicien ${v.trade || ''} — ${v.city || 'à préciser'}`.trim(),
   recap: (v) => [
-    `Je cherche un ${said(v.trade, 'technicien').toLowerCase()}${
+    `Je cherche ${Number(v.quantity) > 1 ? v.quantity : 'un'} ${said(v.trade, 'technicien').toLowerCase()}${
       v.specialty ? ` spécialisé en ${v.specialty.toLowerCase()}` : ''
     }.`,
     v.city ? `L’intervention est à ${v.city}.` : null,
     v.startDate
-      ? `Je le voudrais pour le ${frenchDate(v.startDate)}${
-          v.urgency ? ` — urgence : ${v.urgency.toLowerCase()}` : ''
-        }${v.duration ? `, sur ${v.duration}` : ''}.`
+      ? `À partir du ${frenchDate(v.startDate)}${v.duration ? `, sur ${v.duration}` : ''}.`
       : null,
     v.description ? `Ce qu’il y a à faire : ${v.description}` : null,
   ],
@@ -546,10 +532,10 @@ const TECHNICIAN: Journey = {
       fields: [
         { name: 'trade', label: 'Métier', kind: 'select', options: TRADES, required: true },
         { name: 'specialty', label: 'Spécialité', kind: 'text' },
-        { name: 'city', label: 'Lieu d’intervention', kind: 'text', required: true },
+        { name: 'city', label: 'Lieu d’intervention', kind: 'ville', required: true },
+        { name: 'quantity', label: 'Nombre de personnes', kind: 'compteur', defaut: '1', required: true },
         { name: 'startDate', label: 'Date souhaitée', kind: 'date', required: true },
-        { name: 'urgency', label: 'Urgence', kind: 'select', options: URGENCY, required: true },
-        { name: 'duration', label: 'Durée de la mission', kind: 'text' },
+        { name: 'duration', label: 'Durée de la mission', kind: 'duree', defaut: '1 jours', required: true },
         {
           name: 'description',
           label: 'Description du besoin',
@@ -637,7 +623,7 @@ const OFFER_EQUIPMENT: Journey = {
           required: true,
         },
         { name: 'availableFrom', label: 'Disponible à partir du', kind: 'date' },
-        { name: 'city', label: 'Ville', kind: 'text', required: true },
+        { name: 'city', label: 'Ville', kind: 'ville', required: true },
         { name: 'zone', label: 'Zone', kind: 'text' },
       ],
     },
@@ -698,7 +684,7 @@ const LIST_CATALOG: Journey = {
       fields: [
         { name: 'legalName', label: 'Raison sociale', kind: 'text', required: true },
         { name: 'sector', label: 'Secteur', kind: 'text', required: true },
-        { name: 'city', label: 'Localisation', kind: 'text', required: true },
+        { name: 'city', label: 'Localisation', kind: 'ville', required: true },
         {
           name: 'coverage',
           label: 'Zones d’intervention',
@@ -764,7 +750,7 @@ const GOLD: Journey = {
       fields: [
         { name: 'legalName', label: 'Raison sociale', kind: 'text', required: true },
         { name: 'sector', label: 'Secteur', kind: 'text', required: true },
-        { name: 'city', label: 'Localisation', kind: 'text', required: true },
+        { name: 'city', label: 'Localisation', kind: 'ville', required: true },
         { name: 'staff', label: 'Effectif', kind: 'number' },
         { name: 'description', label: 'Description', kind: 'textarea', required: true, full: true },
       ],
@@ -811,7 +797,7 @@ const SUPPORT: Journey = {
       fields: [
         { name: 'legalName', label: 'Raison sociale', kind: 'text', required: true },
         { name: 'sector', label: 'Secteur', kind: 'text', required: true },
-        { name: 'city', label: 'Localisation', kind: 'text', required: true },
+        { name: 'city', label: 'Localisation', kind: 'ville', required: true },
         {
           name: 'goals',
           label: 'Ce que vous cherchez à obtenir',
@@ -1028,13 +1014,13 @@ const BASE_VIE: Journey = {
         {
           name: 'siteLocation',
           label: 'Lieu du chantier',
-          kind: 'text',
+          kind: 'ville',
           required: true,
           full: true,
-          placeholder: 'Ville, zone, accès',
+          placeholder: 'Choisir ou saisir une ville, un lieu',
         },
-        { name: 'headcount', label: 'Effectif à loger ou accueillir', kind: 'number', required: true },
-        { name: 'duration', label: 'Durée prévue', kind: 'text', required: true, placeholder: '8 mois' },
+        { name: 'headcount', label: 'Effectif à loger ou accueillir', kind: 'compteur', defaut: '1', required: true },
+        { name: 'duration', label: 'Durée prévue', kind: 'duree', defaut: '1 mois', required: true },
         { name: 'startDate', label: 'Installation souhaitée à partir du', kind: 'date' },
         {
           name: 'terrain',
@@ -1107,12 +1093,12 @@ const FLEET: Journey = {
   steps: [
     {
       title: 'Les engins',
-      intro: 'Cochez ce dont vous avez besoin. Les quantités se précisent juste après.',
+      intro: 'Indiquez combien il vous en faut de chaque.',
       fields: [
         {
           name: 'engins',
           label: 'Engins nécessaires',
-          kind: 'tags',
+          kind: 'compteurs',
           required: true,
           full: true,
           options: opts(
@@ -1135,15 +1121,7 @@ const FLEET: Journey = {
           required: true,
           full: true,
           placeholder: 'Compresseur, pompe, nacelle…',
-          showIf: (v) => (v.engins ?? '').split(';').includes('Autres équipements'),
-        },
-        {
-          name: 'quantites',
-          label: 'Quantités souhaitées',
-          kind: 'textarea',
-          full: true,
-          placeholder: '2 pelles, 3 camions bennes, 1 grue…',
-          help: 'Une ligne par engin suffit.',
+          showIf: (v) => (v.engins ?? '').includes('Autres équipements'),
         },
       ],
     },
@@ -1153,13 +1131,13 @@ const FLEET: Journey = {
         {
           name: 'siteLocation',
           label: 'Lieu du chantier',
-          kind: 'text',
+          kind: 'ville',
           required: true,
           full: true,
-          placeholder: 'Ville, zone, accès',
+          placeholder: 'Choisir ou saisir une ville, un lieu',
         },
-        { name: 'duration', label: 'Durée du besoin', kind: 'text', required: true, placeholder: '4 mois' },
-        { name: 'startDate', label: 'Date de début', kind: 'date' },
+        { name: 'duration', label: 'Durée du besoin', kind: 'duree', defaut: '1 mois', required: true },
+        { name: 'startDate', label: 'Date de début', kind: 'date', required: true },
         {
           name: 'description',
           label: 'Le projet en quelques mots',
@@ -1233,7 +1211,8 @@ const FORMATION: Journey = {
         {
           name: 'headcount',
           label: 'Nombre de collaborateurs',
-          kind: 'number',
+          kind: 'compteur',
+          defaut: '1',
           required: true,
         },
         {
@@ -1259,16 +1238,16 @@ const FORMATION: Journey = {
         {
           name: 'siteLocation',
           label: 'Lieu',
-          kind: 'text',
+          kind: 'ville',
           required: true,
           help: 'Le site si la formation vient à vous, la ville sinon.',
         },
         { name: 'startDate', label: 'À partir du', kind: 'date', required: true },
         {
-          name: 'duree',
+          name: 'duration',
           label: 'Durée envisagée',
-          kind: 'text',
-          placeholder: 'Ex. : 5 jours, 2 semaines',
+          kind: 'duree',
+          defaut: '1 jours',
         },
         {
           name: 'certification',
@@ -1299,8 +1278,8 @@ const FORMATION: Journey = {
     v.niveau ? `Leur niveau actuel : ${v.niveau.toLowerCase()}.` : null,
     v.format ? `Je souhaite une formation ${v.format.toLowerCase()}.` : null,
     v.siteLocation ? `Elle se tiendrait à ${v.siteLocation}.` : null,
-    v.startDate ? `À partir du ${v.startDate}${v.duree ? `, sur ${v.duree}` : ''}.` : null,
-    v.certification === 'true' ? 'Une attestation ou certification est nécessaire.' : null,
+    v.startDate ? `À partir du ${frenchDate(v.startDate)}${v.duration ? `, sur ${v.duration}` : ''}.` : null,
+    v.certification === 'oui' ? 'Une attestation ou certification est nécessaire.' : null,
     v.objectif ? `Objectif : ${v.objectif}` : null,
     v.contraintes ? `À savoir : ${v.contraintes}` : null,
   ],
@@ -1383,13 +1362,6 @@ const MAINTENANCE: Journey = {
           required: true,
         },
         {
-          name: 'urgency',
-          label: 'Priorité',
-          kind: 'select',
-          options: URGENCY,
-          required: true,
-        },
-        {
           name: 'symptomes',
           label: 'Ce que vous constatez',
           kind: 'textarea',
@@ -1413,7 +1385,7 @@ const MAINTENANCE: Journey = {
         {
           name: 'siteLocation',
           label: 'Lieu de l’intervention',
-          kind: 'text',
+          kind: 'ville',
           required: true,
           help: 'Chantier, dépôt, atelier — l’adresse où le technicien se rend.',
         },
@@ -1438,7 +1410,7 @@ const MAINTENANCE: Journey = {
     CONTACT_STEP,
   ],
   subject: (v) =>
-    `Maintenance ${v.maintenanceType || ''} — ${v.equipmentLibre || v.equipmentId || 'engin'}`.replace(
+    `Maintenance ${v.maintenanceType || ''} — ${v.equipmentLibre || v.equipmentName || 'engin'}`.replace(
       '  ',
       ' ',
     ),
@@ -1450,11 +1422,10 @@ const MAINTENANCE: Journey = {
         : null,
     v.hours ? `Le compteur affiche ${v.hours} heures.` : null,
     v.maintenanceType ? `Je demande une intervention de type ${v.maintenanceType.toLowerCase()}.` : null,
-    v.immobilise === 'true' ? 'La machine est à l’arrêt.' : null,
+    v.immobilise === 'oui' ? 'La machine est à l’arrêt.' : null,
     v.symptomes ? `Ce que je constate : ${v.symptomes}` : null,
     v.siteLocation ? `L’intervention a lieu à ${v.siteLocation}.` : null,
-    v.startDate ? `Je la souhaite à partir du ${v.startDate}.` : null,
-    v.urgency ? `Priorité : ${v.urgency.toLowerCase()}.` : null,
+    v.startDate ? `Je la souhaite à partir du ${frenchDate(v.startDate)}.` : null,
     v.acces ? `Accès : ${v.acces}` : null,
   ],
 }

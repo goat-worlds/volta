@@ -1,3 +1,5 @@
+import Stepper from '../../components/Stepper'
+import VilleInput from '../../components/VilleInput'
 import { useEffect, useState } from 'react'
 import { trackViewItem } from '../../lib/analytics'
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom'
@@ -447,14 +449,12 @@ export default function EquipmentDetail() {
             <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-quantite">
               Quantité *
             </label>
-            <input
+            <Stepper
               id="devis-quantite"
-              required
-              type="number"
-              min="1"
-              className={input}
-              value={form.quantity}
-              onChange={(e) => setForm({ ...form, quantity: parseInt(e.target.value) || 1 })}
+              label="quantité"
+              max={50}
+              value={String(form.quantity)}
+              onChange={(q) => setForm({ ...form, quantity: Number(q) || 1 })}
             />
           </div>
 
@@ -508,8 +508,8 @@ export default function EquipmentDetail() {
                 <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-ville">
                   Ville *
                 </label>
-                <input id="devis-ville" required className={input} value={form.contactCity}
-                  onChange={(e) => setForm({ ...form, contactCity: e.target.value })} />
+                <VilleInput id="devis-ville" required className={input} value={form.contactCity}
+                  onChange={(contactCity) => setForm((f) => ({ ...f, contactCity }))} />
               </div>
             </div>
           </div>

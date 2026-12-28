@@ -44,6 +44,8 @@ public class ReservationService {
     private ci.volta.backend.contract.ContractService bookingContracts;
     @org.springframework.beans.factory.annotation.Autowired
     private ci.volta.backend.repository.UserRepository users;
+    @org.springframework.beans.factory.annotation.Autowired
+    private PublicRequestService demandes;
 
     private ci.volta.backend.model.UserAccount clientOf(RentalRequest r) {
         return r.clientId == null || users == null ? null : users.findById(r.clientId).orElse(null);
@@ -69,7 +71,9 @@ public class ReservationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable : " + id));
     }
 
+    /** Null pour une flotte, un chantier, une formation… : aucun engin précis n'y est choisi. */
     private Equipment equipmentOf(RentalRequest r) {
+        if (r.equipmentId == null || r.equipmentId.isBlank()) return null;
         return equipments.findById(r.equipmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Equipment not found: " + r.equipmentId));
     }
@@ -94,13 +98,14 @@ public class ReservationService {
         r.updatedAt = today();
         r = rentals.save(r);
         Equipment eq = equipmentOf(r);
+        String objet = eq == null ? "Sans engin désigné" : eq.name;
         audit.record(action, "RENTAL_REQUEST", r.id, r.reference,
-                eq.name + (details == null || details.isBlank() ? "" : " — " + details));
+                objet + (details == null || details.isBlank() ? "" : " — " + details));
         webhooks.dispatch("RENTAL_" + target, Map.of(
                 "requestId", r.id,
                 "reference", r.reference == null ? "" : r.reference,
-                "equipmentId", eq.id,
-                "equipmentName", eq.name));
+                "equipmentId", eq == null ? "" : eq.id,
+                "equipmentName", objet));
         return r;
     }
 
@@ -157,7 +162,9 @@ public class ReservationService {
     public RentalRequest start(String requestId) {
         RentalRequest r = load(requestId);
         currentUser.requireOwnership(r.supplierId, "cette réservation");
-        return move(r, RentalWorkflow.IN_PROGRESS, "RENTAL_STARTED", null);
+        RentalRequest saved = move(r, RentalWorkflow.IN_PROGRESS, "RENTAL_STARTED", null);
+        if (currentUser.isAdmin()) demandes.suivreReservation(saved.id, false);
+        return saved;
     }
 
     public RentalRequest complete(String requestId, String note) {
@@ -165,6 +172,8 @@ public class ReservationService {
         currentUser.requireOwnership(r.supplierId, "cette réservation");
         if (note != null && !note.isBlank()) r.adminNote = note.trim();
         RentalRequest saved = move(r, RentalWorkflow.COMPLETED, "RENTAL_COMPLETED", note);
+        // VOLTA seule clôt la demande sans pièce : le fournisseur passe par le dossier.
+        if (currentUser.isAdmin()) demandes.suivreReservation(saved.id, true);
         if (emails != null) emails.rentalCompleted(saved, equipmentOf(saved), clientOf(saved));
         return saved;
     }

@@ -115,14 +115,16 @@ public class PublicRequestService {
                             /** ACCEPTED / REFUSED par le fournisseur, nul tant qu'il n'a pas répondu. */
                             String supplierDecision,
                             /** Quand le client a signé son bon de commande ; nul sinon. */
-                            String clientSignedAt) {
+                            String clientSignedAt,
+                            /** Le calcul du prix proposé, une ligne par poste. */
+                            String offerDetail) {
         static AdminView of(PublicRequest r) {
             return new AdminView(r.id, r.reference, r.kind, r.intent, r.subject,
                     new ContactInput(r.contactName, r.contactCompany, r.contactPhone, r.contactEmail, r.contactCity),
                     r.location, r.status, r.priority, r.ownerId, r.payload, r.notes,
                     r.createdUserId, r.createdAt, r.updatedAt, r.meetingAt, r.meetingNote, r.orientation,
                     r.supplierId, r.offerAmount, r.orderedAt, PriceBreakdown.of(r),
-                    r.managementMode, r.supplierDecision, r.clientSignedAt);
+                    r.managementMode, r.supplierDecision, r.clientSignedAt, r.offerDetail);
         }
     }
 
@@ -668,11 +670,13 @@ public class PublicRequestService {
                                 /** Le prix figé d'une commande au catalogue ; nul sinon. */
                                 PriceBreakdown pricing,
                                 /** Quand le client a signé son bon de commande ; nul sinon. */
-                                String clientSignedAt) {
+                                String clientSignedAt,
+                                /** Le calcul du prix proposé, une ligne par poste. */
+                                String offerDetail) {
         static MyRequestView of(PublicRequest r) {
             return new MyRequestView(r.id, r.reference, r.kind, r.intent, r.subject, r.location,
                     r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken, r.orderedAt,
-                    PriceBreakdown.of(r), r.clientSignedAt);
+                    PriceBreakdown.of(r), r.clientSignedAt, r.offerDetail);
         }
     }
 
@@ -774,7 +778,7 @@ public class PublicRequestService {
      * été transmis. Un fournisseur tiers qui connaîtrait l'identifiant ne
      * chiffre pas la demande d'un autre.
      */
-    public AdminView propose(String id, Long amount, String note) {
+    public AdminView propose(String id, Long amount, String note, String detail) {
         UserAccount me = currentUser.require();
         PublicRequest r = load(id);
 
@@ -793,9 +797,20 @@ public class PublicRequestService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Une proposition se fait avec un montant");
         }
+        if (detail != null && detail.trim().length() > 2000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le détail du prix est trop long");
+        }
         RequestWorkflow.checkTransition(r.status, RequestWorkflow.QUOTE_SENT);
 
+        // VOLTA chiffre une demande qu'elle avait transmise : elle la reprend.
+        // Le fournisseur ne la voit plus et n'a pas à la chiffrer de son côté.
+        if (admin && r.supplierId != null) {
+            notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER,
+                    "La demande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
+            r.supplierId = null;
+        }
         r.offerAmount = amount;
+        r.offerDetail = blank(detail) ? null : detail.trim();
         r.status = RequestWorkflow.QUOTE_SENT;
         trace(r, "Proposition de " + amount + " FCFA par " + (admin ? "VOLTA" : me.name)
                 + (blank(note) ? "" : " — " + note.trim()));
@@ -890,7 +905,9 @@ public class PublicRequestService {
         if (accepted) {
             RentalRequest reservation = ouvrirReservation(r);
             r.rentalRequestId = reservation.id;
-            trace(r, "Proposition acceptée par le client — réservation " + reservation.reference);
+            // Accepter le prix, c'est commander : un seul geste pour le client.
+            r.orderedAt = Instant.now().toString();
+            trace(r, "Proposition acceptée et commande passée par le client — réservation " + reservation.reference);
         } else {
             r.outcome = OUTCOME_DECLINED_BY_CLIENT;
             trace(r, "Proposition refusée par le client"
@@ -899,10 +916,10 @@ public class PublicRequestService {
         r = requests.save(r);
 
         notify(CurrentUser.ROLE_ADMIN,
-                (accepted ? "Proposition acceptée" : "Proposition refusée") + " — " + r.reference);
+                (accepted ? "Commande reçue, proposition acceptée" : "Proposition refusée") + " — " + r.reference);
         audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, "réponse du client");
         if (accepted && bookingContracts != null) {
-            // Contrat PDF au client et à l'équipe, après le commit.
+            // Un seul e-mail après le commit : contrat et bon de commande joints.
             bookingContracts.publicRequestValidated(r.id);
         } else if (!accepted && emails != null) {
             emails.requestDeclinedByClient(r, blank(motif) ? null : motif.trim());
@@ -1054,8 +1071,8 @@ public class PublicRequestService {
         }
         audit.record("REQUEST_ORDER_ACCEPTED", "REQUEST", r.id, r.reference, String.valueOf(r.totalAmount));
         if (bookingContracts != null) {
+            // Contrat et bon de commande partent dans le même e-mail.
             bookingContracts.publicRequestValidated(r.id);
-            bookingContracts.publicRequestOrdered(r.id);
         }
         return AdminView.of(r);
     }
@@ -1179,7 +1196,7 @@ public class PublicRequestService {
         String debut = valeur(r, "startDate");
         String fin = valeur(r, "endDate");
         reservation.startDate = blank(debut) ? today() : debut;
-        reservation.endDate = blank(fin) ? reservation.startDate : fin;
+        reservation.endDate = blank(fin) ? finSelonDuree(reservation.startDate, valeur(r, "duration")) : fin;
         reservation.location = blank(r.location) ? valeur(r, "siteLocation") : r.location;
 
         // Le prix accepté et la demande d'origine, pour que la réservation se
@@ -1197,6 +1214,25 @@ public class PublicRequestService {
         audit.record("RENTAL_OPENED", "RENTAL", reservation.id, reservation.reference,
                 "depuis " + r.reference);
         return reservation;
+    }
+
+    private static final java.util.regex.Pattern DUREE =
+            java.util.regex.Pattern.compile("(\\d{1,4})\\s*(jour|semaine|mois)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** « 5 mois » à partir du 1er janvier finit le 30 mai : même compte que le chiffrage (mois de 30 jours). */
+    static String finSelonDuree(String debut, String duree) {
+        java.util.regex.Matcher m = DUREE.matcher(duree == null ? "" : duree);
+        if (!m.find()) return debut;
+        int unite = switch (m.group(2).toLowerCase()) {
+            case "jour" -> 1;
+            case "semaine" -> 7;
+            default -> 30;
+        };
+        try {
+            return LocalDate.parse(debut).plusDays(Math.max(1L, Long.parseLong(m.group(1)) * unite) - 1).toString();
+        } catch (java.time.DateTimeException e) {
+            return debut;
+        }
     }
 
     /** Une réponse du formulaire, ou vide : le payload n'a pas de schéma garanti. */
@@ -1364,6 +1400,7 @@ public class PublicRequestService {
     }
 
     /** La prestation commence, puis s'achève. Même main que la proposition. */
+    @Transactional
     public AdminView setMission(String id, boolean termine) {
         UserAccount me = currentUser.require();
         PublicRequest r = load(id);
@@ -1385,20 +1422,61 @@ public class PublicRequestService {
          * Le refus nomme ce qui manque. Un refus qui dirait seulement « pièces
          * incomplètes » obligerait l'exécutant à deviner laquelle, et il
          * déposerait n'importe quoi pour voir.
+         *
+         * VOLTA, elle, peut passer outre : un bon signé qui n'arrive jamais ne
+         * doit pas laisser un dossier ouvert pour toujours. L'historique garde
+         * alors la pièce qui manquait.
          */
+        String sansPieces = "";
         if (termine) {
             ProofStatus etat = etatDesPreuves(r);
-            if (!etat.closable()) {
+            if (!etat.closable() && currentUser.isAdmin()) {
+                sansPieces = "sans pièce : " + String.join(", ", etat.missingLabels());
+            } else if (!etat.closable()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Pièces manquantes pour clore : " + String.join(", ", etat.missingLabels()));
             }
         }
 
         r.status = target;
-        trace(r, termine ? "Prestation terminée" : "Prestation démarrée");
+        trace(r, (termine ? "Prestation terminée" : "Prestation démarrée")
+                + (sansPieces.isEmpty() ? "" : " (" + sansPieces + ")"));
         r = requests.save(r);
-        audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, "");
+        audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, sansPieces);
+        accorderReservation(r, termine);
         return AdminView.of(r);
+    }
+
+    /**
+     * La réservation ouverte par la demande avance avec elle.
+     *
+     * Sans ce lien, clôturer la demande laissait sa réservation « confirmée »
+     * pour toujours. Une réservation annulée ou déjà close ne bouge pas.
+     */
+    private void accorderReservation(PublicRequest r, boolean termine) {
+        RentalRequest resa = r.rentalRequestId == null ? null : rentals.findById(r.rentalRequestId).orElse(null);
+        if (resa == null || RentalWorkflow.isTerminal(resa.status)) return;
+        String cible = termine ? RentalWorkflow.COMPLETED : RentalWorkflow.IN_PROGRESS;
+        if (cible.equals(resa.status)) return;
+        resa.status = cible;
+        resa.updatedAt = today();
+        rentals.save(resa);
+        audit.record(termine ? "RENTAL_COMPLETED" : "RENTAL_STARTED", "RENTAL_REQUEST", resa.id, resa.reference,
+                "avec la demande " + r.reference);
+    }
+
+    /**
+     * L'inverse : VOLTA démarre ou clôt depuis l'écran des réservations, la
+     * demande d'origine suit. Une demande déjà finie, ou une réservation prise
+     * au catalogue sans demande, ne change rien.
+     */
+    @Transactional
+    public void suivreReservation(String rentalId, boolean termine) {
+        requests.findFirstByRentalRequestId(rentalId).ifPresent(r -> {
+            boolean attend = RequestWorkflow.VALIDATED.equals(r.status) || RequestWorkflow.MATCHED.equals(r.status)
+                    || (termine && RequestWorkflow.MISSION.equals(r.status));
+            if (attend) setMission(r.id, termine);
+        });
     }
 
     /**
@@ -1435,10 +1513,18 @@ public class PublicRequestService {
     private static AdminView sansIdentiteDuClient(AdminView v) {
         return new AdminView(v.id(), v.reference(), v.kind(), v.intent(), v.subject(),
                 new ContactInput("Client VOLTA", "Client VOLTA", "", "", v.contact().city()),
-                v.location(), v.status(), v.priority(), null, v.payload(), "",
+                v.location(), v.status(), v.priority(), null, sansCoordonnees(v.payload()), "",
                 null, v.createdAt(), v.updatedAt(), null, null, null,
                 v.supplierId(), v.offerAmount(), v.orderedAt(), v.pricing(),
-                v.managementMode(), v.supplierDecision(), v.clientSignedAt());
+                v.managementMode(), v.supplierDecision(), v.clientSignedAt(), v.offerDetail());
+    }
+
+    /** Le formulaire recopie les coordonnées du client dans ses réponses : elles ne partent pas non plus. */
+    private static Map<String, String> sansCoordonnees(Map<String, String> payload) {
+        if (payload == null) return null;
+        Map<String, String> besoin = new java.util.LinkedHashMap<>(payload);
+        besoin.keySet().removeIf(k -> k.startsWith("contact"));
+        return besoin;
     }
 
     /** Vrai si la demande est celle de ce compte — par le lien, le courriel ou le numéro. */

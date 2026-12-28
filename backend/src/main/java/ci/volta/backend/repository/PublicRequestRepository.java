@@ -17,6 +17,9 @@ public interface PublicRequestRepository extends JpaRepository<PublicRequest, St
     @Query("select r from PublicRequest r where r.reference = :reference")
     Optional<PublicRequest> lockByReference(@Param("reference") String reference);
 
+    /** La demande dont l'acceptation a ouvert cette réservation. */
+    Optional<PublicRequest> findFirstByRentalRequestId(String rentalRequestId);
+
     List<PublicRequest> findByStatusAndCreatedAtLessThan(String status, String createdAt);
 
     List<PublicRequest> findAllByOrderByCreatedAtDesc();

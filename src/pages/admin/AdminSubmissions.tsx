@@ -13,6 +13,8 @@ import { useStore } from '../../store/StoreContext'
 import { parcoursPour } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import ProofPanel from '../../components/requests/ProofPanel'
+import ProposerPrix from '../../components/requests/ProposerPrix'
+import { reponsesDe } from '../../lib/reponses'
 import PriceTable from '../../components/requests/PriceTable'
 import { journeyFor } from '../../lib/journeys'
 import {
@@ -33,7 +35,6 @@ import {
   completeRequest,
   refuseOrder,
   downloadAttachment,
-  handleRequest,
   proposeOnRequest,
   startRequest,
   transmitRequest,
@@ -72,20 +73,7 @@ function intentLabel(request: AdminRequestView): string {
   return journeyFor(request.intent)?.title ?? request.intent
 }
 
-/** Réponses du formulaire hors coordonnées (déjà montrées à part) et fichiers (en pièces jointes). */
-function payloadEntries(request: AdminRequestView): [string, string][] {
-  const journey = journeyFor(request.intent)
-  const labelOf = new Map(journey?.steps.flatMap((s) => s.fields).map((f) => [f.name, f]) ?? [])
-  return Object.entries(request.payload)
-    .filter(([key]) => !key.startsWith('contact'))
-    .filter(([key]) => labelOf.get(key)?.kind !== 'file')
-    .filter(([, value]) => value)
-    .map(([key, value]) => [
-      labelOf.get(key)?.label ?? key,
-      // Une date du formulaire se lit en clair : « lun. 21 déc. 2026 ».
-      labelOf.get(key)?.kind === 'date' ? fmtDay(value) : value.replaceAll(';', ', '),
-    ])
-}
+const terminal = (s: RequestStatus) => s === 'DONE' || s === 'CLOSED'
 
 function FilterChip({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
   return (
@@ -106,6 +94,7 @@ export default function AdminSubmissions() {
   const toast = useToast()
 
   const [kind, setKind] = useState<RequestKind | 'all'>('all')
+  const [vue, setVue] = useState<'cours' | 'historique'>('cours')
   const [openId, setOpenId] = useState<string | null>(null)
   const [params, setParams] = useSearchParams()
   const refFilter = params.get('ref')
@@ -121,7 +110,6 @@ export default function AdminSubmissions() {
    * réponse du client, ce qui est derrière nous.
    */
   const counts = useMemo(() => {
-    const terminal = (s: RequestStatus) => s === 'DONE' || s === 'CLOSED'
     const chezVolta = (s: RequestStatus) =>
       s === 'RECEIVED' || s === 'QUALIFYING' || s === 'SEARCHING' || s === 'QUOTE_DRAFT'
     return {
@@ -131,15 +119,28 @@ export default function AdminSubmissions() {
     }
   }, [requests])
 
-  const visible = useMemo(
-    () =>
-      [...requests]
-        .filter((r) => (refFilter ? r.reference === refFilter : kind === 'all' || r.kind === kind))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [requests, kind, refFilter],
+  // Un dossier fini quitte la file de travail pour l'historique ; il n'est
+  // jamais supprimé.
+  const deLaVue = useMemo(
+    () => requests.filter((r) => terminal(r.status) === (vue === 'historique')),
+    [requests, vue],
   )
 
-  const present = new Set(requests.map((r) => r.kind))
+  const visible = useMemo(
+    () =>
+      (refFilter
+        ? requests.filter((r) => r.reference === refFilter)
+        : deLaVue.filter((r) => kind === 'all' || r.kind === kind)
+      ).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [requests, deLaVue, kind, refFilter],
+  )
+
+  const present = new Set(deLaVue.map((r) => r.kind))
+  const changerVue = (v: 'cours' | 'historique') => {
+    setVue(v)
+    setKind('all')
+    if (refFilter) setParams({})
+  }
   const open = requests.find((r) => r.id === openId) ?? null
 
   const onAdvanced = (updated: AdminRequestView) => {
@@ -159,15 +160,28 @@ export default function AdminSubmissions() {
         <StatCard label="Terminées ou clôturées" value={counts.done} icon={Inbox} accent="text-slate-600" />
       </div>
 
+      <div className="mb-3 flex flex-wrap gap-2">
+        <FilterChip
+          active={vue === 'cours'}
+          label={`En cours (${requests.length - counts.done})`}
+          onClick={() => changerVue('cours')}
+        />
+        <FilterChip
+          active={vue === 'historique'}
+          label={`Historique (${counts.done})`}
+          onClick={() => changerVue('historique')}
+        />
+      </div>
+
       <div className="mb-4 flex flex-wrap gap-2">
-        <FilterChip active={kind === 'all'} label={`Toutes (${requests.length})`} onClick={() => setKind('all')} />
+        <FilterChip active={kind === 'all'} label={`Toutes (${deLaVue.length})`} onClick={() => setKind('all')} />
         {(Object.keys(KIND_LABELS) as RequestKind[])
           .filter((k) => present.has(k))
           .map((k) => (
             <FilterChip
               key={k}
               active={kind === k}
-              label={`${KIND_LABELS[k]} (${requests.filter((r) => r.kind === k).length})`}
+              label={`${KIND_LABELS[k]} (${deLaVue.filter((r) => r.kind === k).length})`}
               onClick={() => setKind(k)}
             />
           ))}
@@ -184,7 +198,11 @@ export default function AdminSubmissions() {
       ) : visible.length === 0 && !loading ? (
         <EmptyState
           title="Aucune demande dans cette vue"
-          subtitle="Les formulaires publics — location, achat, candidature… — apparaîtront ici dès leur dépôt."
+          subtitle={
+            vue === 'historique'
+              ? 'Les dossiers terminés ou clôturés seront conservés ici.'
+              : 'Les formulaires publics — location, achat, candidature… — apparaîtront ici dès leur dépôt.'
+          }
         />
       ) : (
         <Card className="overflow-x-auto">
@@ -335,10 +353,9 @@ function MeetingBox({
  * Il n'y a jamais plus de trois choses à faire, et elles dépendent de où en
  * est le dossier :
  *
- *   à l'arrivée     transmettre · prendre en charge · clôturer
- *   pris en charge  chiffrer · clôturer
- *   transmis        on attend le fournisseur · reprendre la main · clôturer
- *   proposé         on attend le client · clôturer
+ *   à l'arrivée     proposer un prix · transmettre
+ *   transmis        on attend le fournisseur · proposer à sa place
+ *   proposé         on attend le client
  *   accepté         démarrer la prestation
  *   en cours        clôturer la prestation
  *
@@ -359,13 +376,11 @@ function DecisionBox({
   const [busy, setBusy] = useState(false)
   const [ouvert, setOuvert] = useState<'transmettre' | 'chiffrer' | 'cloturer' | 'refuser' | null>(null)
   const [supplierId, setSupplierId] = useState('')
-  const [montant, setMontant] = useState('')
   const [note, setNote] = useState('')
 
   const fermer = () => {
     setOuvert(null)
     setNote('')
-    setMontant('')
   }
 
   const agir = async (action: () => Promise<AdminRequestView>) => {
@@ -389,6 +404,9 @@ function DecisionBox({
   const enCours = statut === 'MISSION'
   const fini = statut === 'DONE' || statut === 'CLOSED'
 
+  /** Une demande libre sans prix encore : VOLTA le propose, ou la passe à un fournisseur. */
+  const aChiffrer = (aLArrivee || transmis || prisEnCharge) && request.pricing == null
+
   const destinataire = suppliers.find((s) => s.id === request.supplierId)
   /*
    * Une commande passée depuis la fiche d'un engin arrive avec son prix,
@@ -411,7 +429,7 @@ function DecisionBox({
             qu'on vient les relire, le jour où quelqu'un conteste. */}
         {statut === 'DONE' && (
           <div className="mt-3">
-            <ProofPanel requestId={request.id} peutDeposer={false} />
+            <ProofPanel requestId={request.id} peutDeposer={false} exigence="close" />
           </div>
         )}
       </div>
@@ -451,14 +469,13 @@ function DecisionBox({
             commande. Validez pour confirmer au client.
           </>
         )}
-        {aLArrivee && !commande && 'Cette demande vient d’arriver. Passez-la à un fournisseur, chiffrez-la vous-même, ou refermez-la.'}
+        {(aLArrivee || prisEnCharge) && !commande && 'Proposez votre prix : la demande est déjà reprise dans le calcul. Ou transmettez-la à un fournisseur.'}
         {transmis && !commande && (
           <>
             Transmise à <strong>{destinataire?.company || destinataire?.name || 'un fournisseur'}</strong>.
             On attend son prix.
           </>
         )}
-        {prisEnCharge && 'Vous avez pris ce dossier en charge. Indiquez le prix à proposer au client.'}
         {propose && (
           <>
             Proposition de <strong>{fmtPrice(request.offerAmount ?? 0)}</strong> envoyée. On attend la
@@ -475,6 +492,10 @@ function DecisionBox({
         {enCours && 'La prestation est en cours.'}
       </p>
 
+      {request.offerDetail && (
+        <p className="mt-2 whitespace-pre-line rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{request.offerDetail}</p>
+      )}
+
       {commande && (
         <div className="mt-3">
           <PriceTable pricing={commande} />
@@ -487,10 +508,10 @@ function DecisionBox({
       )}
 
       {/* Les pièces, dès que la prestation court : c'est le moment où elles se
-          produisent, et c'est leur absence qui bloquera la clôture. */}
+          produisent. Leur absence est signalée, elle ne bloque pas VOLTA. */}
       {enCours && (
         <div className="mt-3">
-          <ProofPanel requestId={request.id} peutDeposer />
+          <ProofPanel requestId={request.id} peutDeposer exigence="facultative" />
         </div>
       )}
 
@@ -536,22 +557,16 @@ function DecisionBox({
         {commandeEnAttente && (
           <OrderFormLink requestId={request.id} reference={request.reference} orderedAt={request.orderedAt} />
         )}
-        {(aLArrivee || transmis) && !commande && (
-          <Button size="sm" disabled={busy} onClick={() => setOuvert('transmettre')}>
-            <Send size={14} />
-            {transmis ? 'Transmettre à un autre' : 'Transmettre au fournisseur'}
-          </Button>
-        )}
-        {(aLArrivee || transmis) && !commande && (
-          <Button size="sm" tone="secondary" disabled={busy} onClick={() => void agir(() => handleRequest(request.id))}>
-            <Hand size={14} />
-            Prendre en charge
-          </Button>
-        )}
-        {prisEnCharge && (
+        {aChiffrer && (
           <Button size="sm" disabled={busy} onClick={() => setOuvert('chiffrer')}>
             <Receipt size={14} />
-            Proposer un prix
+            {transmis ? 'Proposer un prix à sa place' : 'Proposer un prix'}
+          </Button>
+        )}
+        {aChiffrer && (
+          <Button size="sm" tone="secondary" disabled={busy} onClick={() => setOuvert('transmettre')}>
+            <Send size={14} />
+            {transmis ? 'Transmettre à un autre' : 'Transmettre au fournisseur'}
           </Button>
         )}
         {accepte && request.orderedAt && (
@@ -612,38 +627,12 @@ function DecisionBox({
       )}
 
       {ouvert === 'chiffrer' && (
-        <div className="mt-3 space-y-2 rounded-lg border border-slate-200 p-3">
-          <label className="block text-sm font-medium text-slate-700" htmlFor="prix-propose">
-            Prix proposé au client (FCFA)
-          </label>
-          <input
-            id="prix-propose"
-            type="number"
-            min={1}
-            value={montant}
-            onChange={(e) => setMontant(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200"
-          />
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            placeholder="Précision (facultative)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200"
-          />
-          <div className="flex justify-end gap-2">
-            <Button size="sm" tone="secondary" onClick={fermer} disabled={busy}>
-              Annuler
-            </Button>
-            <Button
-              size="sm"
-              disabled={busy || !(Number(montant) > 0)}
-              onClick={() => void agir(() => proposeOnRequest(request.id, Number(montant), note.trim() || undefined))}
-            >
-              {busy ? 'Envoi…' : 'Envoyer la proposition'}
-            </Button>
-          </div>
-        </div>
+        <ProposerPrix
+          request={request}
+          busy={busy}
+          onAnnuler={fermer}
+          onEnvoyer={(montant, detail) => void agir(() => proposeOnRequest(request.id, montant, detail))}
+        />
       )}
 
       {ouvert === 'refuser' && (
@@ -835,7 +824,7 @@ function RequestDetailModal({
   const allowedTargets = REQUEST_FLOW.filter(
     (status) => status !== request.status && canTransition(request.status, status),
   )
-  const entries = payloadEntries(request)
+  const entries = reponsesDe(request)
 
   /** Le dossier est bon : il atteint l'étape où le travail commence, en un geste. */
   const retain = async () => {

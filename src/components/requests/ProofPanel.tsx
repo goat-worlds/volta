@@ -51,10 +51,17 @@ export default function ProofPanel({
   requestId,
   /** Faux pour le client : il lit et télécharge, il ne verse pas. */
   peutDeposer,
+  exigence = 'bloquante',
   onChange,
 }: {
   requestId: string
   peutDeposer: boolean
+  /**
+   * Ce que vaut une pièce manquante : elle bloque la clôture (prestataire),
+   * elle est seulement signalée (VOLTA, qui peut clore sans), ou le dossier
+   * est déjà clos et il n'y a plus rien à réclamer.
+   */
+  exigence?: 'bloquante' | 'facultative' | 'close'
   /** Prévient l'écran parent quand la clôture devient possible. */
   onChange?: (closable: boolean) => void
 }) {
@@ -136,7 +143,7 @@ export default function ProofPanel({
             <CheckCircle2 size={12} aria-hidden />
             Dossier complet
           </span>
-        ) : (
+        ) : exigence === 'close' ? null : (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
             <AlertTriangle size={12} aria-hidden />
             Incomplet
@@ -146,10 +153,19 @@ export default function ProofPanel({
 
       {/* Dit avant la clôture, pas à la place du refus : c'est ce qui évite de
           déposer au hasard pour voir ce qui passe. */}
-      {!etat.closable && (
+      {!etat.closable && exigence === 'bloquante' && (
         <p className="mt-2 text-sm text-amber-900">
           Pour clore ce dossier, il manque : <strong>{etat.missingLabels.join(', ')}</strong>.
         </p>
+      )}
+      {!etat.closable && exigence === 'facultative' && (
+        <p className="mt-2 text-sm text-amber-900">
+          Pièce non versée : <strong>{etat.missingLabels.join(', ')}</strong>. Vous pouvez clôturer
+          sans elle ; l’historique le mentionnera.
+        </p>
+      )}
+      {!etat.closable && exigence === 'close' && etat.proofs.length === 0 && (
+        <p className="mt-2 text-sm text-slate-500">Aucune pièce versée.</p>
       )}
 
       {etat.proofs.length > 0 && (

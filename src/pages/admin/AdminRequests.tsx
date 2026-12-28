@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import { CalendarCheck, CheckCircle2, Play, ShieldCheck, XCircle, Flag } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
@@ -160,7 +160,15 @@ export default function AdminRequests() {
                       <div className="font-mono text-xs font-semibold text-acier-800">{r.reference}</div>
                       <WorkflowSteps status={r.status} />
                     </td>
-                    <td className="px-4 py-3">{equipment.find((e) => e.id === r.equipmentId)?.name ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      <div>{equipment.find((e) => e.id === r.equipmentId)?.name ?? /^Demande \S+ — (.+?) — /.exec(r.comment ?? '')?.[1] ?? '—'}</div>
+                      {/* La demande d'origine : son prix, ses réponses, ses pièces. */}
+                      {/DEM-[\w-]+/.test(r.comment ?? '') && (
+                        <Link to={`/admin/demandes?ref=${/DEM-[\w-]+/.exec(r.comment)?.[0]}`} className="text-xs font-medium text-acier-700 hover:underline">
+                          {/DEM-[\w-]+/.exec(r.comment)?.[0]}
+                        </Link>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       {(() => {
                         // VOLTA est l'intermédiaire : c'est l'admin qui appelle le
