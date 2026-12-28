@@ -102,6 +102,25 @@ class ClotureParServiceHttpTest {
     }
 
     @org.junit.jupiter.api.Test
+    void annulerLaDemandeOuSaReservationFermeLesDeux() throws Exception {
+        // Depuis la demande, prestation déjà en cours.
+        String id = commander("RENT_EQUIPMENT", "RENTAL");
+        String resa = requests.findById(id).orElseThrow().rentalRequestId;
+        agir("/api/requests/" + id + "/start", admin, "{}", "MISSION");
+        agir("/api/admin/requests/" + id + "/close", admin, "{\"note\":\"Chantier reporté\"}", "CLOSED");
+        assertThat(rentals.findById(resa).orElseThrow().status).isEqualTo("CANCELLED");
+
+        // Depuis la réservation : la demande ne peut plus être démarrée.
+        id = commander("RENT_EQUIPMENT", "RENTAL");
+        resa = requests.findById(id).orElseThrow().rentalRequestId;
+        agir("/api/rental-requests/" + resa + "/cancel", admin, "{\"note\":\"Chantier reporté\"}", "CANCELLED");
+        assertThat(requests.findById(id).orElseThrow().status).isEqualTo("CLOSED");
+        mvc.perform(post("/api/requests/" + id + "/start").header("X-Session-Token", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().is4xxClientError());
+    }
+
+    @org.junit.jupiter.api.Test
     void leFournisseurVoitLeBesoinPasLeClientEtVoltaPeutReprendre() throws Exception {
         String fournisseur = tokenFor("cps-supplier", "SUPPLIER", "0700000773");
         String out = mvc.perform(post("/api/public/requests").header("X-Session-Token", client)

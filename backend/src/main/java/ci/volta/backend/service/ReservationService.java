@@ -186,6 +186,7 @@ public class ReservationService {
         RentalRequest r = load(requestId);
         r.adminNote = reason.trim();
         RentalRequest saved = move(r, RentalWorkflow.CANCELLED, "RENTAL_CANCELLED", reason);
+        demandes.fermerAvecReservation(saved.id, reason.trim());
         notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " annulée par VOLTA");
         notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " a été annulée");
         if (emails != null) emails.rentalCancelled(saved, equipmentOf(saved), clientOf(saved), reason.trim());

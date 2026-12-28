@@ -69,7 +69,7 @@ public class PublicRequestController {
     }
 
     /** Écarter n'est pas refermer : la raison est portée par l'appelant. */
-    public record CloseBody(String note, boolean refus) {
+    public record CloseBody(String note, Boolean refus) {
     }
 
     public record ProposeBody(Long amount, String note, String detail) {
@@ -140,7 +140,7 @@ public class PublicRequestController {
     @PostMapping("/admin/requests/{id}/close")
     public PublicRequestService.AdminView close(@PathVariable String id,
                                                 @RequestBody(required = false) CloseBody body) {
-        return service.close(id, body == null ? null : body.note(), body != null && body.refus());
+        return service.close(id, body == null ? null : body.note(), body != null && Boolean.TRUE.equals(body.refus()));
     }
 
     /**

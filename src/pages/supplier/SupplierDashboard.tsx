@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore } from '../../store/StoreContext'
-import { quoteRequestsClient, quotesClient } from '../../store/quotesClient'
+import { useLiveResource } from '../../store/useLiveResource'
+import { attendFournisseur, type AdminRequestView } from '../../services/requests'
 import { ArrowRight } from 'lucide-react'
 import { Card, LinkButton, PageTitle, StatCard, StatusBadge, fmtPrice } from '../../components/ui'
 
@@ -19,31 +19,9 @@ export default function SupplierDashboard() {
   const rentals = rentalRequests.filter((r) => r.supplierId === supplierId)
   const notifs = notifications.filter((n) => n.role === 'SUPPLIER')
 
-  // Les demandes de devis vivent hors du store, qui ne charge que les
-  // ressources historiques. C'est pourtant le chiffre qui appelle une action :
-  // une demande sans réponse est un client qui attend.
-  const [awaiting, setAwaiting] = useState<number | null>(null)
-  useEffect(() => {
-    if (!supplierId) return
-    let cancelled = false
-    void (async () => {
-      try {
-        const [reqs, quotes] = await Promise.all([
-          quoteRequestsClient.listBySupplier(supplierId),
-          quotesClient.listBySupplier(supplierId),
-        ])
-        const answered = new Set(quotes.map((q) => q.quoteRequestId))
-        if (!cancelled) {
-          setAwaiting(reqs.filter((r) => r.status === 'PENDING' && !answered.has(r.id)).length)
-        }
-      } catch {
-        if (!cancelled) setAwaiting(null)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [supplierId])
+  // Une demande sans réponse est un client qui attend.
+  const { data: demandes } = useLiveResource<AdminRequestView[]>('/supplier/requests')
+  const awaiting = (demandes ?? []).filter(attendFournisseur).length
 
   return (
     <div>
@@ -64,13 +42,13 @@ export default function SupplierDashboard() {
         <StatCard label="Locations" value={rentals.length} accent="text-slate-600" />
       </div>
 
-      {awaiting !== null && awaiting > 0 && (
+      {awaiting > 0 && (
         <Link
           to="/supplier/demandes"
           className="mt-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 transition hover:bg-amber-100"
         >
           <span className="text-sm font-semibold text-amber-900">
-            {awaiting} demande{awaiting > 1 ? 's' : ''} de devis sans réponse
+            {awaiting} demande{awaiting > 1 ? 's' : ''} sans réponse
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-btp-500 px-3 py-1.5 text-xs font-semibold text-white">
             Répondre

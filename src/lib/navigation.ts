@@ -4,14 +4,12 @@ import {
   Bell,
   Boxes,
   Building2,
-  CalendarCheck,
   FileSignature,
   ClipboardCheck,
   Heart,
   Inbox,
   LayoutDashboard,
   Plus,
-  Receipt,
   ScrollText,
   Search,
   ShoppingCart,
@@ -79,10 +77,8 @@ const TREE: NavSection[] = [
     items: [
       { to: '/client/catalogue', label: 'Louer', icon: Search, roles: ['CLIENT'] },
       { to: '/client/market', label: 'Acheter — Volta Market', icon: ShoppingCart, roles: ['CLIENT'] },
-      { to: '/client/locations', label: 'Réserver', icon: CalendarCheck, roles: ['CLIENT'] },
       { to: '/client/achats', label: 'Mes achats', icon: ShoppingCart, roles: ['CLIENT'] },
-      { to: '/client/demandes', label: 'Mes commandes et demandes', icon: Inbox, roles: ['CLIENT'] },
-      { to: '/client/devis', label: 'Devis reçus', icon: Receipt, roles: ['CLIENT'] },
+      { to: '/client/demandes', label: 'Mes demandes', icon: Inbox, roles: ['CLIENT'] },
       { to: '/client/favoris', label: 'Favoris', icon: Heart, roles: ['CLIENT'] },
       {
         to: '/client/contrat',
@@ -92,15 +88,11 @@ const TREE: NavSection[] = [
         entrepriseSeulement: true,
       },
 
-      { to: '/supplier/locations', label: 'Réservations', icon: CalendarCheck, roles: ['SUPPLIER'] },
-      { to: '/supplier/demandes', label: 'Demandes de devis', icon: Inbox, roles: ['SUPPLIER'] },
-      { to: '/supplier/devis', label: 'Mes devis', icon: Receipt, roles: ['SUPPLIER'] },
+      { to: '/supplier/demandes', label: 'Demandes reçues', icon: Inbox, roles: ['SUPPLIER'] },
       { to: '/supplier/vendre', label: 'Vendre — Volta Market', icon: Tag, roles: ['SUPPLIER'] },
       { to: '/supplier/dossier', label: 'Mon dossier', icon: BadgeCheck, roles: ['SUPPLIER'] },
       { to: '/supplier/contrat', label: 'Contrat', icon: FileSignature, roles: ['SUPPLIER'] },
 
-      { to: '/admin/requests', label: 'Réservations', icon: CalendarCheck, roles: ['ADMIN'] },
-      { to: '/admin/devis', label: 'Devis', icon: Receipt, roles: ['ADMIN'] },
       { to: '/admin/market', label: 'Volta Market', icon: Tag, roles: ['ADMIN'] },
     ],
   },
@@ -133,7 +125,7 @@ const TREE: NavSection[] = [
     items: [
       // Les réponses aux formulaires du site : location, achat, technicien,
       // candidature. C'est par là qu'arrive la majorité du travail de VOLTA.
-      { to: '/admin/demandes', label: 'Demandes des formulaires', icon: Inbox, roles: ['ADMIN'] },
+      { to: '/admin/demandes', label: 'Demandes et commandes', icon: Inbox, roles: ['ADMIN'] },
       // Les dossiers entreprises précèdent l'annuaire : l'annuaire liste,
       // celui-ci tranche, et un dossier non vu est un compte qui reste
       // fermé sans que personne ne sache pourquoi.

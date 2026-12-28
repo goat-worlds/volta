@@ -150,8 +150,8 @@ export default function AdminSubmissions() {
   return (
     <div>
       <PageTitle
-        title="Demandes publiques"
-        subtitle="Location sans compte, achat libre, technicien, offre d’engin, GOLD, accompagnement, candidature technique."
+        title="Demandes et commandes"
+        subtitle="Tout le processus au même endroit : prix, fournisseur, démarrage, clôture."
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -359,6 +359,9 @@ function MeetingBox({
  *   accepté         démarrer la prestation
  *   en cours        clôturer la prestation
  *
+ * Une prestation acceptée ou en cours peut aussi être annulée : sa
+ * réservation l’est avec elle. C’est le seul écran où ces gestes se font.
+ *
  * Aucun statut n'a été ajouté ni retiré : chaque bouton pose un état qui
  * existait déjà.
  */
@@ -374,7 +377,7 @@ function DecisionBox({
   onError: (err: unknown) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [ouvert, setOuvert] = useState<'transmettre' | 'chiffrer' | 'cloturer' | 'refuser' | null>(null)
+  const [ouvert, setOuvert] = useState<'transmettre' | 'chiffrer' | 'annuler' | 'refuser' | null>(null)
   const [supplierId, setSupplierId] = useState('')
   const [note, setNote] = useState('')
 
@@ -584,6 +587,12 @@ function DecisionBox({
             Clôturer la prestation
           </Button>
         )}
+        {(accepte || enCours) && (
+          <Button size="sm" tone="secondary" disabled={busy} onClick={() => setOuvert('annuler')}>
+            <XCircle size={14} />
+            Annuler la prestation
+          </Button>
+        )}
       </div>
 
       {ouvert === 'transmettre' && (
@@ -664,11 +673,11 @@ function DecisionBox({
         </div>
       )}
 
-      {ouvert === 'cloturer' && (
+      {ouvert === 'annuler' && (
         <div className="mt-3 space-y-2 rounded-lg border border-red-200 bg-red-50 p-3">
           <p className="text-sm text-red-900">
-            Le dossier sera refermé. Il reste visible chez le client, clôturé — il n’est pas
-            supprimé.
+            La prestation sera annulée, avec sa réservation, et le client prévenu. Le dossier
+            passe dans l’historique, il n’est pas supprimé.
           </p>
           <textarea
             value={note}
@@ -679,7 +688,7 @@ function DecisionBox({
           />
           <div className="flex justify-end gap-2">
             <Button size="sm" tone="secondary" onClick={fermer} disabled={busy}>
-              Annuler
+              Retour
             </Button>
             <Button
               size="sm"
@@ -687,7 +696,7 @@ function DecisionBox({
               disabled={busy}
               onClick={() => void agir(() => closeRequest(request.id, note.trim() || undefined))}
             >
-              {busy ? 'Envoi…' : 'Clôturer'}
+              {busy ? 'Envoi…' : 'Annuler la prestation'}
             </Button>
           </div>
         </div>

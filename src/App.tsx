@@ -37,20 +37,16 @@ const ClientPurchases = lazy(() => import('./pages/client/ClientPurchases'))
 
 const ClientDashboard = lazy(() => import('./pages/client/ClientDashboard'))
 const ClientQuoteRequests = lazy(() => import('./pages/client/ClientQuoteRequests'))
-const ClientQuoteRequestDetail = lazy(() => import('./pages/client/ClientQuoteRequestDetail'))
 const ClientNewQuoteRequest = lazy(() => import('./pages/client/ClientNewQuoteRequest'))
-const ClientQuotes = lazy(() => import('./pages/client/ClientQuotes'))
-const ClientRentals = lazy(() => import('./pages/client/ClientRentals'))
 const ClientFavorites = lazy(() => import('./pages/client/ClientFavorites'))
 const ClientContract = lazy(() => import('./pages/client/ClientContract'))
 
+const AncienneReservation = lazy(() => import('./pages/admin/AncienneReservation'))
 const ProposerEngin = lazy(() => import('./pages/public/ProposerEngin'))
 const SupplierDashboard = lazy(() => import('./pages/supplier/SupplierDashboard'))
 const SupplierEquipment = lazy(() => import('./pages/supplier/SupplierEquipment'))
 const SupplierEquipmentNew = lazy(() => import('./pages/supplier/SupplierEquipmentNew'))
-const SupplierRequests = lazy(() => import('./pages/supplier/SupplierRequests'))
 const SupplierQuoteRequests = lazy(() => import('./pages/supplier/SupplierQuoteRequests'))
-const SupplierQuotes = lazy(() => import('./pages/supplier/SupplierQuotes'))
 const SupplierListings = lazy(() => import('./pages/supplier/SupplierListings'))
 const SupplierDossier = lazy(() => import('./pages/supplier/SupplierDossier'))
 
@@ -58,13 +54,11 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const AdminEquipment = lazy(() => import('./pages/admin/AdminEquipment'))
 const AdminInspections = lazy(() => import('./pages/admin/AdminInspections'))
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
-const AdminRequests = lazy(() => import('./pages/admin/AdminRequests'))
 const AdminSubmissions = lazy(() => import('./pages/admin/AdminSubmissions'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminCommercial = lazy(() => import('./pages/admin/AdminCommercial'))
 const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
 const AdminMarket = lazy(() => import('./pages/admin/AdminMarket'))
-const AdminQuotes = lazy(() => import('./pages/admin/AdminQuotes'))
 const AdminCompanies = lazy(() => import('./pages/admin/AdminCompanies'))
 const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'))
 
@@ -146,10 +140,10 @@ export default function App() {
                 {/* La route « nouvelle » précède « :id », sinon elle serait
                     interprétée comme un identifiant de demande. */}
                 <Route path="/client/demandes/nouvelle" element={<ClientNewQuoteRequest />} />
-                <Route path="/client/demandes/:id" element={<ClientQuoteRequestDetail />} />
+                <Route path="/client/demandes/:id" element={<Navigate to="/client/demandes" replace />} />
                 <Route path="/client/demandes" element={<ClientQuoteRequests />} />
-                <Route path="/client/devis" element={<ClientQuotes />} />
-                <Route path="/client/locations" element={<ClientRentals />} />
+                <Route path="/client/devis" element={<Navigate to="/client/demandes" replace />} />
+                <Route path="/client/locations" element={<Navigate to="/client/demandes" replace />} />
                 <Route path="/client/favoris" element={<ClientFavorites />} />
                 <Route path="/client/contrat" element={<ClientContract />} />
                 <Route path="/client/notifications" element={<NotificationsPage />} />
@@ -167,11 +161,11 @@ export default function App() {
                 <Route path="/supplier/equipment" element={<SupplierEquipment />} />
                 <Route path="/supplier/equipment/new" element={<SupplierEquipmentNew />} />
                 <Route path="/supplier/demandes" element={<SupplierQuoteRequests />} />
-                <Route path="/supplier/devis" element={<SupplierQuotes />} />
-                {/* Une location naît de l'acceptation d'un devis : c'est la fin du
-                    parcours. L'ancienne adresse reste servie. */}
-                <Route path="/supplier/locations" element={<SupplierRequests />} />
-                <Route path="/supplier/requests" element={<SupplierRequests />} />
+                <Route path="/supplier/devis" element={<Navigate to="/supplier/demandes" replace />} />
+                {/* Devis et réservations se lisent dans la demande. Les anciennes
+                    adresses restent servies : des e-mails y mènent. */}
+                <Route path="/supplier/locations" element={<Navigate to="/supplier/demandes" replace />} />
+                <Route path="/supplier/requests" element={<Navigate to="/supplier/demandes" replace />} />
                 <Route path="/supplier/anomalies" element={<AnomaliesPage />} />
                 <Route path="/supplier/notifications" element={<NotificationsPage />} />
                 <Route path="/supplier/vendre" element={<SupplierListings />} />
@@ -186,12 +180,12 @@ export default function App() {
                 <Route path="/admin/equipment" element={<AdminEquipment />} />
                 <Route path="/admin/inspections" element={<AdminInspections />} />
                 <Route path="/admin/reports" element={<AdminReports />} />
-                <Route path="/admin/requests" element={<AdminRequests />} />
+                <Route path="/admin/requests" element={<AncienneReservation />} />
                 <Route path="/admin/demandes" element={<AdminSubmissions />} />
                 <Route path="/admin/anomalies" element={<AnomaliesPage />} />
                 <Route path="/admin/commercial" element={<AdminCommercial />} />
                 <Route path="/admin/market" element={<AdminMarket />} />
-                <Route path="/admin/devis" element={<AdminQuotes />} />
+                <Route path="/admin/devis" element={<Navigate to="/admin/demandes" replace />} />
                 <Route path="/admin/entreprises" element={<AdminCompanies />} />
                 <Route path="/admin/categories" element={<AdminCategories />} />
                 <Route path="/admin/users" element={<AdminUsers />} />

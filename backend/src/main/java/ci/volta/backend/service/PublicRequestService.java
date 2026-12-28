@@ -827,6 +827,7 @@ public class PublicRequestService {
     }
 
     /** La demande n'ira pas plus loin. Elle reste chez son auteur, clôturée. */
+    @Transactional
     public AdminView close(String id, String motif, boolean refus) {
         currentUser.requireRole(CurrentUser.ROLE_ADMIN);
         PublicRequest r = load(id);
@@ -844,7 +845,35 @@ public class PublicRequestService {
         audit.record("REQUEST_CLOSED", "REQUEST", r.id, r.reference, blank(motif) ? "" : motif.trim());
         notifyUser(r.clientId, CurrentUser.ROLE_CLIENT, "Votre demande " + r.reference + " a été clôturée par VOLTA");
         if (emails != null) emails.requestClosed(r, blank(motif) ? null : motif.trim(), refus);
+        annulerReservation(r);
         return AdminView.of(r);
+    }
+
+    /** Une demande refermée n'a plus de réservation : le fournisseur engagé en est prévenu. */
+    private void annulerReservation(PublicRequest r) {
+        RentalRequest resa = r.rentalRequestId == null ? null : rentals.findById(r.rentalRequestId).orElse(null);
+        if (resa == null || RentalWorkflow.isTerminal(resa.status)) return;
+        resa.status = RentalWorkflow.CANCELLED;
+        resa.updatedAt = today();
+        rentals.save(resa);
+        audit.record("RENTAL_CANCELLED", "RENTAL_REQUEST", resa.id, resa.reference, "avec la demande " + r.reference);
+        notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER, "La prestation " + r.reference + " a été annulée par VOLTA");
+    }
+
+    /**
+     * L'inverse : la réservation vient d'être annulée, sa demande se referme.
+     * Le client et le fournisseur ont déjà été prévenus de l'annulation.
+     */
+    @Transactional
+    public void fermerAvecReservation(String rentalId, String motif) {
+        requests.findFirstByRentalRequestId(rentalId).ifPresent(r -> {
+            if (RequestWorkflow.DONE.equals(r.status) || RequestWorkflow.CLOSED.equals(r.status)) return;
+            r.status = RequestWorkflow.CLOSED;
+            r.outcome = OUTCOME_ADMIN_CLOSED;
+            trace(r, "Réservation annulée : " + motif);
+            requests.save(r);
+            audit.record("REQUEST_CLOSED", "REQUEST", r.id, r.reference, motif);
+        });
     }
 
     /**
