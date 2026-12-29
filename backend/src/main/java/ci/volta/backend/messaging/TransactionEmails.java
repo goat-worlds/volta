@@ -124,6 +124,16 @@ public class TransactionEmails {
                 "VOLTA | " + subject, c.html(), c.text(), List.of()));
     }
 
+    /** Au candidat, qu'il ait un compte ou non : son entretien, puis la réponse. */
+    public void candidate(PublicRequest r, String subject, String text, java.util.Map<String, String> rows) {
+        if (!has(r.contactEmail)) return;
+        EmailLayout.Content c = EmailLayout.Content.titled(subject).paragraph(text).row("Référence", r.reference);
+        rows.forEach(c::row);
+        c.button("Suivre ma candidature", track(r));
+        brevo.send(new BrevoService.Email("candidate", List.of(new BrevoService.Recipient(r.contactEmail, r.contactName)),
+                "VOLTA | " + subject + " — " + r.reference, c.html(), c.text(), List.of()));
+    }
+
     /** Un dossier de pièces attend la vérification de l'équipe. */
     public void documentsToCheck(UserAccount u) {
         EmailLayout.Content c = EmailLayout.Content.titled("Pièces à vérifier")

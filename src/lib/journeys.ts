@@ -923,8 +923,8 @@ const JOIN_TEAM: Journey = {
           label: 'Curriculum vitæ (facultatif)',
           kind: 'file',
           full: true,
-          accept: '.pdf,.doc,.docx',
-          help: 'PDF de préférence. Conservé avec votre candidature. Vous pouvez postuler sans.',
+          accept: '.pdf,.doc,.docx,image/jpeg,image/png',
+          help: 'PDF de préférence, ou une photo nette du CV. 3 Mo au plus. Conservé avec votre candidature. Vous pouvez postuler sans.',
         },
         {
           name: 'motivation',

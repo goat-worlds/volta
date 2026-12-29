@@ -1,3 +1,4 @@
+import { preparerPhoto } from '../../lib/photo'
 import { saveFile } from '../../native/saveFile'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, Paperclip, Upload } from 'lucide-react'
@@ -83,8 +84,9 @@ export default function ProofPanel({
 
   useEffect(charger, [charger])
 
-  const deposer = async (fichier: File | null) => {
-    if (!fichier) return
+  const deposer = async (brut: File | null) => {
+    if (!brut) return
+    const fichier = await preparerPhoto(brut)
     if (fichier.size > 10 * 1024 * 1024) {
       toast.error('Fichier trop lourd', 'La pièce ne doit pas dépasser 10 Mo.')
       return
@@ -93,7 +95,7 @@ export default function ProofPanel({
     try {
       // `readAsDataURL` rend « data:<type>;base64,<contenu> » : le serveur
       // n'attend que le contenu.
-      const brut = await new Promise<string>((resolve, reject) => {
+      const contenu = await new Promise<string>((resolve, reject) => {
         const lecteur = new FileReader()
         lecteur.onerror = () => reject(new Error('Fichier illisible'))
         lecteur.onload = () => resolve(String(lecteur.result ?? ''))
@@ -103,7 +105,7 @@ export default function ProofPanel({
         kind: type,
         name: fichier.name,
         type: fichier.type || 'application/octet-stream',
-        contentBase64: brut.slice(brut.indexOf(',') + 1),
+        contentBase64: contenu.slice(contenu.indexOf(',') + 1),
         note: note.trim(),
       })
       setEtat(maj)
@@ -235,7 +237,11 @@ export default function ProofPanel({
               type="file"
               accept="image/jpeg,image/png,application/pdf"
               className="sr-only"
-              onChange={(e) => void deposer(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                void deposer(e.target.files?.[0] ?? null)
+                // Vidé, le champ accepte de nouveau le même fichier après un échec.
+                e.target.value = ''
+              }}
             />
           </label>
           <p className="mt-1 text-xs text-slate-500">Photo ou PDF, 10 Mo maximum.</p>

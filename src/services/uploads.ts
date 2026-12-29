@@ -13,6 +13,7 @@
  */
 import { ApiError, ApiUnavailableError, describeStatus, getToken } from '../store/api'
 import { API_BASE as BASE, absolutize } from '../native/platform'
+import { preparerPhoto } from '../lib/photo'
 
 
 export interface UploadedPhoto {
@@ -30,7 +31,8 @@ export function validatePhotoFile(file: File): string | null {
   return null
 }
 
-export async function uploadEquipmentPhoto(file: File): Promise<UploadedPhoto> {
+export async function uploadEquipmentPhoto(brut: File): Promise<UploadedPhoto> {
+  const file = await preparerPhoto(brut)
   const invalid = validatePhotoFile(file)
   if (invalid) throw new Error(invalid)
   return postFile('/equipment/photos', file)
@@ -41,12 +43,13 @@ export const MAX_INSPECTION_BYTES = 10 * 1024 * 1024
 const INSPECTION_TYPES = [...ALLOWED_TYPES, 'application/pdf']
 
 export function validateInspectionFile(file: File): string | null {
-  if (!INSPECTION_TYPES.includes(file.type)) return 'Formats acceptés : JPEG, PNG, WebP ou PDF.'
+  if (!INSPECTION_TYPES.includes(file.type)) return 'Formats acceptés : JPEG, PNG ou PDF.'
   if (file.size > MAX_INSPECTION_BYTES) return 'Le fichier dépasse 10 Mo.'
   return null
 }
 
-export async function uploadInspectionFile(file: File): Promise<UploadedPhoto> {
+export async function uploadInspectionFile(brut: File): Promise<UploadedPhoto> {
+  const file = await preparerPhoto(brut)
   const invalid = validateInspectionFile(file)
   if (invalid) throw new Error(invalid)
   return postFile('/inspections/files', file)
@@ -68,7 +71,8 @@ export function validateDocumentFile(file: File): string | null {
   return null
 }
 
-export async function uploadDocument(file: File): Promise<UploadedDocument> {
+export async function uploadDocument(brut: File): Promise<UploadedDocument> {
+  const file = await preparerPhoto(brut)
   const invalid = validateDocumentFile(file)
   if (invalid) throw new Error(invalid)
   return (await postFile('/equipment/documents', file)) as unknown as UploadedDocument

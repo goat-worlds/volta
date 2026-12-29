@@ -135,18 +135,25 @@ export default function TechnicalInspection() {
   const addFiles = async (files: FileList | null, kind: 'photos' | 'customs') => {
     if (!files || files.length === 0) return
     setUploading(kind)
+    const urls: string[] = []
+    let echec: string | null = null
     try {
-      const urls: string[] = []
       for (const file of Array.from(files)) {
         const { url } = await uploadInspectionFile(file)
         urls.push(url)
       }
-      const next = kind === 'photos' ? [...photos, ...urls] : [...customs, ...urls]
-      if (kind === 'photos') setPhotos(next)
-      else setCustoms(next)
-      await saveFindings(kind === 'photos' ? { photos: next } : { customsDocuments: next })
     } catch (err) {
-      setSaveError(errorMessage(err, "Le fichier n'a pas pu être envoyé."))
+      echec = errorMessage(err, "Le fichier n'a pas pu être envoyé.")
+    }
+    try {
+      // Ce qui est passé est gardé, même si un fichier suivant a échoué.
+      if (urls.length > 0) {
+        const next = kind === 'photos' ? [...photos, ...urls] : [...customs, ...urls]
+        if (kind === 'photos') setPhotos(next)
+        else setCustoms(next)
+        await saveFindings(kind === 'photos' ? { photos: next } : { customsDocuments: next })
+      }
+      if (echec) setSaveError(echec)
     } finally {
       setUploading(null)
       if (photoInput.current) photoInput.current.value = ''

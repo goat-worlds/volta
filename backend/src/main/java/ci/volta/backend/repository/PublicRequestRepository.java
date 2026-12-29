@@ -12,6 +12,12 @@ public interface PublicRequestRepository extends JpaRepository<PublicRequest, St
 
     Optional<PublicRequest> findByReference(String reference);
 
+    boolean existsByClientIdAndIntentNot(String clientId, String intent);
+
+    /** Une demande du même type, à la même adresse, encore en cours. */
+    boolean existsByIntentAndContactEmailIgnoreCaseAndStatusNotIn(String intent, String contactEmail,
+                                                                  java.util.Collection<String> statuts);
+
     /** Verrou de ligne pour l'envoi et la vérification d'un code (double soumission, envois simultanés). */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from PublicRequest r where r.reference = :reference")

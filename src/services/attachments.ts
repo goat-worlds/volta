@@ -12,6 +12,7 @@
  * c'est le même compromis qu'un `<input type="file">` ordinaire.
  */
 import { newId } from './storage'
+import { preparerPhoto } from '../lib/photo'
 
 export interface AttachmentMeta {
   id: string
@@ -26,7 +27,8 @@ const pending = new Map<string, { dataUrl: string; name: string; type: string }>
 /** Au-delà, la conversion en base64 alourdirait sensiblement la demande envoyée. */
 export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
 
-export function saveAttachment(file: File): Promise<AttachmentMeta> {
+export async function saveAttachment(brut: File): Promise<AttachmentMeta> {
+  const file = await preparerPhoto(brut)
   return new Promise((resolve, reject) => {
     if (file.size > MAX_ATTACHMENT_BYTES) {
       reject(new Error('Le fichier dépasse 3 Mo. Compressez-le ou exportez-le en PDF plus léger.'))

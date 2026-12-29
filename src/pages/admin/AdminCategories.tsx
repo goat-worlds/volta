@@ -144,7 +144,10 @@ export default function AdminCategories() {
                     type="file"
                     accept="image/jpeg,image/png"
                     className="sr-only"
-                    onChange={(e) => void poser(c, e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                      void poser(c, e.target.files?.[0] ?? null)
+                      e.target.value = ''
+                    }}
                   />
                 </label>
                 {c.image && (

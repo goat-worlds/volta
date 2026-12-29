@@ -812,7 +812,7 @@ function RequestDetailModal({
   // pour remplir une liste déroulante de trois entrées.
   const { users } = useStore()
   const fournisseurs = useMemo(
-    () => users.filter((u) => u.role === 'SUPPLIER').map((u) => ({ id: u.id, name: u.name, company: u.company })),
+    () => users.filter((u) => u.role === 'SUPPLIER').map((u) => ({ id: u.id, name: u.name, company: u.company, suspendedAt: u.suspendedAt })),
     [users],
   )
 

@@ -1,3 +1,4 @@
+import { preparerPhoto } from '../../lib/photo'
 import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, FileText, Lock, ShieldCheck, Upload } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
@@ -67,8 +68,9 @@ export default function SupplierDossier() {
   }, [charger, toast])
 
   /** La pièce, lue en base64 — même format que les pièces de l'inscription. */
-  const lirePiece = (fichier: File | null) => {
+  const lirePiece = async (choisi: File | null) => {
     setPieceErreur(null)
+    const fichier = choisi && (await preparerPhoto(choisi))
     if (!fichier) {
       setPiece(null)
       return
@@ -181,7 +183,7 @@ export default function SupplierDossier() {
               id="piece"
               type="file"
               accept="image/*,application/pdf"
-              onChange={(e) => lirePiece(e.target.files?.[0] ?? null)}
+              onChange={(e) => void lirePiece(e.target.files?.[0] ?? null)}
               className="mt-2 block w-full text-sm text-papier-700 file:mr-3 file:rounded-lg file:border-0 file:bg-acier-900 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-acier-800"
             />
             {piece && (

@@ -219,6 +219,8 @@ public class PublicRequestService {
         PublicRequest r = requests.findById(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Demande introuvable : " + requestId));
+        String avant = r.meetingAt + "|" + r.meetingNote;
+        boolean prevu = r.meetingAt != null;
         r.meetingAt = meetingAt == null || meetingAt.isBlank() ? null : meetingAt.trim();
         r.meetingNote = meetingNote == null || meetingNote.isBlank() ? null : meetingNote.trim();
         r.updatedAt = today();
@@ -226,6 +228,15 @@ public class PublicRequestService {
 
         if (r.meetingAt != null) {
             notify("ADMIN", "Rencontre fixée au " + r.meetingAt + " pour " + r.reference);
+        }
+        // Le candidat apprend la date, son changement ou son annulation.
+        if (emails != null && !avant.equals(r.meetingAt + "|" + r.meetingNote) && (prevu || r.meetingAt != null)) {
+            Map<String, String> lignes = new LinkedHashMap<>();
+            if (r.meetingAt != null) lignes.put("Date", r.meetingAt);
+            if (r.meetingAt != null && r.meetingNote != null) lignes.put("Lieu et consignes", r.meetingNote);
+            emails.candidate(r, r.meetingAt == null ? "Votre entretien est annulé" : "Votre entretien est fixé",
+                    r.meetingAt == null ? "Le rendez-vous prévu n'a plus lieu. VOLTA vous recontacte."
+                            : "VOLTA vous reçoit pour votre candidature.", lignes);
         }
         return AdminView.of(r);
     }
@@ -365,6 +376,15 @@ public class PublicRequestService {
         // Une entreprise dont le dossier n'est pas validé ne dépose rien : c'est
         // le moment où elle engagerait VOLTA auprès d'un fournisseur.
         contracts.requireOperational();
+
+        // Une seule candidature en cours par personne : la seconde ferait
+        // deux dossiers à examiner, et deux entretiens. Clôturée, on repostule.
+        if (INTENT_JOIN_TECHNICAL_TEAM.equalsIgnoreCase(in.intent().trim())
+                && requests.existsByIntentAndContactEmailIgnoreCaseAndStatusNotIn(INTENT_JOIN_TECHNICAL_TEAM,
+                contact.email().trim(), List.of(RequestWorkflow.DONE, RequestWorkflow.CLOSED, EXPIRED, PENDING_VERIFICATION))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Une candidature est déjà en cours avec cette adresse. Suivez-la avec la référence reçue par e-mail.");
+        }
 
         PublicRequest r = new PublicRequest();
         r.id = shortId("req");
@@ -1218,6 +1238,9 @@ public class PublicRequestService {
         if (!appartientA(r, me)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette demande n'est pas la vôtre");
         }
+        if (INTENT_JOIN_TECHNICAL_TEAM.equals(r.intent)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Une candidature ne se commande pas");
+        }
         if (r.orderedAt != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande a déjà été passée");
         }
@@ -1659,6 +1682,15 @@ public class PublicRequestService {
                 && blank(r.createdUserId) && opensTechnicalAccount(r.orientation)) {
             account = provisionTechnicalAccount(r);
         }
+        // Un compte ouvert à l'instant a déjà reçu son e-mail de bienvenue.
+        if (RequestWorkflow.VALIDATED.equals(target) && INTENT_JOIN_TECHNICAL_TEAM.equals(r.intent)
+                && account == null && emails != null) {
+            boolean technicien = !blank(r.createdUserId) && users.findById(r.createdUserId)
+                    .map(u -> CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(u.role)).orElse(false);
+            emails.candidate(r, "Votre candidature est acceptée", technicien
+                    ? "Votre compte VOLTA est maintenant un compte technicien. Reconnectez-vous avec vos identifiants habituels."
+                    : "Bienvenue chez VOLTA. L'équipe vous contacte pour la suite.", Map.of());
+        }
 
         r.updatedAt = Instant.now().toString();
         r = requests.save(r);
@@ -1668,6 +1700,23 @@ public class PublicRequestService {
         }
         return new AdvanceResult(AdminView.of(r), account);
     }
+
+    /**
+     * Le compte client qui a servi à postuler, et à rien d'autre.
+     *
+     * Une adresse écrite dans le formulaire ne suffit pas : seul le compte
+     * connecté au dépôt est transformé. Un client qui a des devis ou des
+     * achats garderait ses dossiers hors de vue : l'équipe décide alors.
+     */
+    private boolean devientTechnicien(UserAccount compte, PublicRequest r) {
+        return CurrentUser.ROLE_CLIENT.equalsIgnoreCase(compte.role) && compte.suspendedAt == null
+                && compte.id.equals(r.clientId)
+                && !requests.existsByClientIdAndIntentNot(compte.id, INTENT_JOIN_TECHNICAL_TEAM)
+                && achats.findByClientIdOrderByCreatedAtDesc(compte.id).isEmpty();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.repository.PurchaseRequestRepository achats;
 
     /**
      * Ouvre un accès au candidat dont la candidature technique vient d'être
@@ -1681,7 +1730,16 @@ public class PublicRequestService {
     private ProvisionedAccount provisionTechnicalAccount(PublicRequest r) {
         var existing = users.findByEmailIgnoreCase(r.contactEmail);
         if (existing.isPresent()) {
-            r.createdUserId = existing.get().id;
+            UserAccount compte = existing.get();
+            r.createdUserId = compte.id;
+            if (devientTechnicien(compte, r)) {
+                compte.role = CurrentUser.ROLE_TECHNICAL;
+                users.save(compte);
+                audit.record("USER_ROLE_CHANGED", "USER", compte.id, compte.email, "CLIENT vers TECHNICAL");
+                r.notes = (blank(r.notes) ? "" : r.notes + "\n")
+                        + "[" + today() + "] Le compte du candidat (" + compte.email + ") devient « Équipe technique ».";
+                return null;
+            }
             r.notes = (blank(r.notes) ? "" : r.notes + "\n")
                     + "[" + today() + "] Compte existant réutilisé (" + r.contactEmail + ")."
                     + (CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(existing.get().role) ? ""

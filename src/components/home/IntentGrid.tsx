@@ -158,7 +158,9 @@ export default function IntentGrid({
                   alt=""
                   aria-hidden
                   loading="lazy"
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${
+                    intent.frame?.image ?? ''
+                  }`}
                 />
 
                 {/* La marque, posée par la carte et non par le fichier.
@@ -174,7 +176,7 @@ export default function IntentGrid({
                     centre. La vignette pose donc sa propre marque, à une taille
                     qu'elle maîtrise. Le filigrane du fichier continue de
                     protéger l'image là où elle circule. */}
-                <span className="pointer-events-none absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded-md bg-acier-900/70 px-1.5 py-1 backdrop-blur-[2px]">
+                <span className={`pointer-events-none absolute bottom-1.5 right-1.5 ${intent.frame?.badge ?? 'flex'} items-center gap-1 rounded-md bg-acier-900/70 px-1.5 py-1 backdrop-blur-[2px]`}>
                   <img src="/images/logo-volta-mark.png" alt="" aria-hidden className="h-3.5 w-auto" />
                   <span className="text-[8px] font-bold uppercase leading-none tracking-wider text-white">
                     Volta

@@ -186,7 +186,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                         </button>
                       </>
                     )}
-                    {(d.status === 'VALIDATED' || d.status === 'MATCHED') && !d.orderedAt && (
+                    {(d.status === 'VALIDATED' || d.status === 'MATCHED') && !d.orderedAt && d.intent !== 'JOIN_TECHNICAL_TEAM' && (
                       <button
                         type="button"
                         disabled={repondant === d.id}
