@@ -3,6 +3,7 @@ package ci.volta.backend.api;
 import ci.volta.backend.model.UserAccount;
 import ci.volta.backend.repository.UserRepository;
 import ci.volta.backend.service.AuthService;
+import ci.volta.backend.support.RecordingBrevoTransport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -25,6 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Du dépôt de la candidature, avec ou sans compte, à l'accès technicien. */
 @SpringBootTest
+@TestPropertySource(properties = {
+        "volta.brevo.api-key=test-brevo-key",
+        "volta.brevo.sender-email=contact@voltaci.test"
+})
 class CandidatureHttpTest {
 
     private static final String PASS = "Zebre-Violet-2026";
@@ -32,6 +38,7 @@ class CandidatureHttpTest {
     @Autowired WebApplicationContext context;
     @Autowired UserRepository users;
     @Autowired AuthService auth;
+    @Autowired RecordingBrevoTransport brevo;
 
     MockMvc mvc;
     UserAccount admin, client;
@@ -155,5 +162,49 @@ class CandidatureHttpTest {
         call(HttpMethod.POST, "/api/admin/requests/" + id + "/status", adminT, "{\"status\":\"CLOSED\"}")
                 .andExpect(status().isOk());
         deposer(null, email, "JOIN_TECHNICAL_TEAM");
+    }
+
+    /** Les objets des e-mails reçus par cette adresse, dans l'ordre. */
+    private java.util.List<String> recus(String email) {
+        return brevo.to("/smtp/email").stream().map(RecordingBrevoTransport.Call::json)
+                .filter(j -> com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(j, "$.to[*].email").contains(email))
+                .map(j -> com.jayway.jsonpath.JsonPath.<String>read(j, "$.subject")).toList();
+    }
+
+    @Test
+    @DisplayName("chaque étape de la candidature part par e-mail au candidat")
+    void emailsDuCandidat() throws Exception {
+        String email = "cand" + UUID.randomUUID().toString().substring(0, 8) + "@crud.test";
+        String id = deposer(null, email, "JOIN_TECHNICAL_TEAM");
+        call(HttpMethod.POST, "/api/admin/requests/" + id + "/select", adminT, "{\"note\":\"note-interne\"}").andExpect(status().isOk());
+        call(HttpMethod.POST, "/api/admin/requests/" + id + "/meeting", adminT, "{\"meetingAt\":\"5 janvier, 10 h\"}")
+                .andExpect(status().isOk());
+        accepter(id);
+        java.util.List<String> recus = recus(email);
+        assertThat(recus).hasSize(4);
+        assertThat(recus.get(0)).contains("reçue");
+        assertThat(recus.get(1)).contains("candidature est retenue");
+        assertThat(recus.get(2)).contains("entretien est fixé");
+        assertThat(recus.get(3)).contains("compte technicien est ouvert");
+        assertThat(brevo.to("/smtp/email")).noneMatch(c -> c.json().contains("note-interne"));
+
+        String autre = "cand" + UUID.randomUUID().toString().substring(0, 8) + "@crud.test";
+        String refuse = deposer(null, autre, "JOIN_TECHNICAL_TEAM");
+        call(HttpMethod.POST, "/api/admin/requests/" + refuse + "/close", adminT, "{\"note\":\"Poste pourvu\",\"refus\":true}")
+                .andExpect(status().isOk());
+        assertThat(recus(autre)).hasSize(2).last().asString().contains("refusée");
+    }
+
+    @Test
+    @DisplayName("un compte ouvert, suspendu puis rétabli par VOLTA : la personne reçoit chaque nouvelle")
+    void emailsDuCompte() throws Exception {
+        String email = "cli" + UUID.randomUUID().toString().substring(0, 8) + "@crud.test";
+        call(HttpMethod.POST, "/api/users", adminT, "{\"name\":\"Awa Koné\",\"email\":\"" + email
+                + "\",\"role\":\"SUPPLIER\",\"password\":\"" + PASS + "\"}").andExpect(status().is2xxSuccessful());
+        String id = users.findByEmailIgnoreCase(email).orElseThrow().id;
+        call(HttpMethod.POST, "/api/admin/companies/" + id + "/revoke", adminT, "{\"motif\":\"Pièces périmées\"}").andExpect(status().isOk());
+        call(HttpMethod.POST, "/api/admin/companies/" + id + "/restore", adminT, null).andExpect(status().isOk());
+        assertThat(recus(email)).hasSize(3);
+        assertThat(recus(email).get(1)).contains("suspendu");
     }
 }

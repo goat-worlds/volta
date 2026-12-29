@@ -5,6 +5,7 @@ import ci.volta.backend.model.UserAccount;
 import ci.volta.backend.repository.EquipmentRepository;
 import ci.volta.backend.repository.UserRepository;
 import ci.volta.backend.service.AuthService;
+import ci.volta.backend.support.RecordingBrevoTransport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -28,6 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Du dépôt des pièces à la prestation, et de l'attribution du technicien à la décision. */
 @SpringBootTest
+@TestPropertySource(properties = {
+        "volta.brevo.api-key=test-brevo-key",
+        "volta.brevo.sender-email=contact@voltaci.test"
+})
 class FournisseurTechnicienHttpTest {
 
     private static final String PASS = "Zebre-Violet-2026";
@@ -36,6 +42,7 @@ class FournisseurTechnicienHttpTest {
     @Autowired UserRepository users;
     @Autowired EquipmentRepository equipments;
     @Autowired AuthService auth;
+    @Autowired RecordingBrevoTransport brevo;
 
     MockMvc mvc;
     UserAccount admin, supplier, other, tech, client;
@@ -102,6 +109,13 @@ class FournisseurTechnicienHttpTest {
         assertThat(text(call(HttpMethod.GET, "/api/notifications", token, null))).contains(extrait);
     }
 
+    /** Combien d'e-mails portant ce texte dans l'objet cette personne a reçus. */
+    private long ecrits(UserAccount u, String extrait) {
+        return brevo.to("/smtp/email").stream().map(RecordingBrevoTransport.Call::json)
+                .filter(j -> com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(j, "$.to[*].email").contains(u.email))
+                .filter(j -> com.jayway.jsonpath.JsonPath.<String>read(j, "$.subject").contains(extrait)).count();
+    }
+
     private String demande() throws Exception {
         String objet = "Flotte " + UUID.randomUUID();
         call(HttpMethod.POST, "/api/public/requests", clientT, "{\"kind\":\"RENTAL\",\"intent\":\"FLEET_NEED\",\"subject\":\""
@@ -149,10 +163,16 @@ class FournisseurTechnicienHttpTest {
         transmettre(id, supplier).andExpect(status().isOk());
         transmettre(id, other).andExpect(status().isOk());
         prevenu(supplierT, "a été reprise par VOLTA");
+        assertThat(ecrits(supplier, "a été reprise par VOLTA")).isEqualTo(1);
         call(HttpMethod.POST, "/api/requests/" + id + "/propose", supplierT, "{\"amount\":1000}").andExpect(status().isForbidden());
         call(HttpMethod.POST, "/api/requests/" + id + "/propose", otherT, "{\"amount\":900000}").andExpect(status().isOk());
         call(HttpMethod.POST, "/api/requests/" + id + "/response", clientT, "{\"accepted\":true}").andExpect(status().isOk());
         prevenu(otherT, "Votre prix est accepté");
+        assertThat(ecrits(other, "Votre prix est accepté")).isEqualTo(1);
+        call(HttpMethod.POST, "/api/requests/" + id + "/start", otherT, null).andExpect(status().isOk());
+        assertThat(ecrits(client, "démarrée")).isEqualTo(1);
+        call(HttpMethod.POST, "/api/requests/" + id + "/complete", adminT, null).andExpect(status().isOk());
+        assertThat(ecrits(client, "terminée")).isEqualTo(1);
     }
 
     @Test
@@ -238,6 +258,9 @@ class FournisseurTechnicienHttpTest {
         rapport(m2, techT, "CONFORME");
         call(HttpMethod.POST, gold, adminT, "{\"level\":\"GOLD\"}").andExpect(status().isOk());
         prevenu(techT, "sur la base de votre rapport");
+        assertThat(ecrits(tech, "sur la base de votre rapport")).isEqualTo(1);
+        assertThat(ecrits(supplier, "corrections sont demandées")).isEqualTo(1);
+        assertThat(ecrits(supplier, "référencé GOLD")).isEqualTo(1);
     }
 
     @Test

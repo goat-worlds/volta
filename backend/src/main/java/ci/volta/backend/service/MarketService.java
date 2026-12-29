@@ -129,6 +129,16 @@ public class MarketService {
         notifications.save(Notification.forUser(shortId("n"), userId, role, message, today()));
     }
 
+    /** La même nouvelle par e-mail, quand aucun e-mail dédié ne la porte déjà. */
+    private void ecrire(String userId, String message, String path) {
+        if (transactionEmails == null || userId == null || userId.isBlank()) return;
+        transactionEmails.notice(sellers.findById(userId).orElse(null), message, path);
+    }
+
+    private void ecrireEquipe(String message, String path) {
+        if (transactionEmails != null) transactionEmails.team(message, path);
+    }
+
     /** Utilisateur courant s'il y en a un — la vitrine se consulte sans compte. */
     private Optional<UserAccount> visitor() {
         try {
@@ -262,6 +272,7 @@ public class MarketService {
         l.updatedAt = today();
         l = listings.save(l);
         notify(CurrentUser.ROLE_ADMIN, "Annonce Market à examiner : " + l.title + " (" + l.reference + ")");
+        ecrireEquipe("Annonce Market à examiner : " + l.title + " (" + l.reference + ")", "/admin/market");
         audit.record("LISTING_SUBMITTED", "LISTING", l.id, l.reference, l.title);
         return l;
     }
@@ -292,6 +303,7 @@ public class MarketService {
         l.updatedAt = today();
         l = listings.save(l);
         notifyUser(l.sellerId, CurrentUser.ROLE_SUPPLIER, "Votre annonce " + l.title + " est publiée sur Volta Market");
+        ecrire(l.sellerId, "Votre annonce " + l.title + " est publiée sur Volta Market", "/supplier/vendre");
         audit.record("LISTING_PUBLISHED", "LISTING", l.id, l.reference, l.title);
         return l;
     }
@@ -310,6 +322,7 @@ public class MarketService {
         l.updatedAt = today();
         l = listings.save(l);
         notifyUser(l.sellerId, CurrentUser.ROLE_SUPPLIER, "Annonce " + l.title + " renvoyée pour correction : " + l.reviewNote);
+        ecrire(l.sellerId, "Annonce " + l.title + " renvoyée pour correction : " + l.reviewNote, "/supplier/vendre");
         audit.record("LISTING_REJECTED", "LISTING", l.id, l.reference, l.reviewNote);
         return l;
     }
@@ -339,6 +352,7 @@ public class MarketService {
         l.updatedAt = today();
         l = listings.save(l);
         notifyUser(l.sellerId, CurrentUser.ROLE_SUPPLIER, "Votre annonce " + l.title + " est marquée vendue");
+        ecrire(l.sellerId, "Votre annonce " + l.title + " est marquée vendue", "/supplier/vendre");
         audit.record("LISTING_SOLD", "LISTING", l.id, l.reference, l.title);
         return l;
     }
@@ -541,6 +555,7 @@ public class MarketService {
         if (in.accepted()) {
             notifyUser(r.sellerId, CurrentUser.ROLE_SUPPLIER,
                     "L'acheteur a accepté l'offre sur " + r.reference + " : VOLTA organise la livraison avec vous");
+            ecrire(r.sellerId, "L'acheteur a accepté l'offre sur " + r.reference + " : VOLTA organise la livraison avec vous", "/supplier/vendre");
         }
         audit.record("PURCHASE_" + target, "PURCHASE", r.id, r.reference, previous + " vers " + target);
         if (in.accepted() && bookingContracts != null) {

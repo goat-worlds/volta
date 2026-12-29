@@ -323,6 +323,16 @@ public class PublicRequestService {
         notifications.save(Notification.forUser(shortId("n"), userId, role, message, today()));
     }
 
+    /** La même nouvelle par e-mail, quand aucun e-mail dédié ne la porte déjà. */
+    private void ecrire(String userId, String message, String path) {
+        if (emails == null || userId == null || userId.isBlank()) return;
+        emails.notice(users.findById(userId).orElse(null), message, path);
+    }
+
+    private void ecrireEquipe(String message, String path) {
+        if (emails != null) emails.team(message, path);
+    }
+
     /** Une forme d'adresse, pas une vérification : de quoi refuser « jean » ou « a@b ». */
     static final java.util.regex.Pattern EMAIL =
             java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -803,6 +813,7 @@ public class PublicRequestService {
     private void prevenirReprise(PublicRequest r) {
         notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER,
                 "La demande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
+        ecrire(r.supplierId, "La demande " + r.reference + " a été reprise par VOLTA : aucune action de votre part", "/supplier/demandes");
     }
 
     /** VOLTA chiffre elle-même : la demande ne part chez personne. */
@@ -899,6 +910,7 @@ public class PublicRequestService {
         if (emails != null) emails.requestClosed(r, blank(motif) ? null : motif.trim(), refus);
         if (r.rentalRequestId == null) {
             notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER, "La demande " + r.reference + " a été clôturée par VOLTA");
+            ecrire(r.supplierId, "La demande " + r.reference + " a été clôturée par VOLTA", "/supplier/demandes");
         }
         annulerReservation(r);
         return AdminView.of(r);
@@ -913,6 +925,7 @@ public class PublicRequestService {
         rentals.save(resa);
         audit.record("RENTAL_CANCELLED", "RENTAL_REQUEST", resa.id, resa.reference, "avec la demande " + r.reference);
         notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER, "La prestation " + r.reference + " a été annulée par VOLTA");
+        ecrire(r.supplierId, "La prestation " + r.reference + " a été annulée par VOLTA", "/supplier/demandes");
     }
 
     /**
@@ -1005,6 +1018,7 @@ public class PublicRequestService {
         notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER, accepted
                 ? "Votre prix est accepté sur " + r.reference + " : vous pouvez démarrer la prestation"
                 : "Le client n'a pas retenu votre prix sur " + r.reference);
+        if (!accepted) ecrire(r.supplierId, "Le client n'a pas retenu votre prix sur " + r.reference, "/supplier/demandes");
         if (accepted && emails != null && !blank(r.supplierId)) {
             java.util.Map<String, String> marche = new java.util.LinkedHashMap<>();
             marche.put("Référence", r.reference);
@@ -1176,10 +1190,12 @@ public class PublicRequestService {
         if (chezLeFournisseur) {
             notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER,
                     "Commande " + r.reference + " validée par VOLTA : vous pouvez démarrer la prestation");
+            ecrire(r.supplierId, "Commande " + r.reference + " validée par VOLTA : vous pouvez démarrer la prestation", "/supplier/demandes");
         }
         if (repris != null) {
             notifyUser(repris, CurrentUser.ROLE_SUPPLIER,
                     "La commande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
+            ecrire(repris, "La commande " + r.reference + " a été reprise par VOLTA : aucune action de votre part", "/supplier/demandes");
         }
         audit.record("REQUEST_ORDER_ACCEPTED", "REQUEST", r.id, r.reference, String.valueOf(r.totalAmount));
         if (bookingContracts != null) {
@@ -1220,6 +1236,7 @@ public class PublicRequestService {
         trace(r, "Bon de commande signé par le client (case « J'accepte » cochée) — " + r.clientSignedName);
         r = requests.save(r);
         notify(CurrentUser.ROLE_ADMIN, "Bon de commande signé par le client — " + r.reference);
+        ecrireEquipe("Bon de commande signé par le client — " + r.reference, "/admin/demandes");
         audit.record("ORDER_FORM_SIGNED", "REQUEST", r.id, r.reference, r.clientSignedName + " " + (ip == null ? "" : ip));
         return MyRequestView.of(r);
     }
@@ -1517,6 +1534,13 @@ public class PublicRequestService {
     /** La prestation commence, puis s'achève. Même main que la proposition. */
     @Transactional
     public AdminView setMission(String id, boolean termine) {
+        AdminView vue = avancerMission(id, termine);
+        if (emails != null) emails.requestProgress(load(id), termine);
+        return vue;
+    }
+
+    /** Sans e-mail : la réservation, quand c'est elle qui avance, écrit déjà au client. */
+    private AdminView avancerMission(String id, boolean termine) {
         UserAccount me = currentUser.require();
         PublicRequest r = load(id);
         boolean destinataire = currentUser.isSupplier()
@@ -1590,7 +1614,7 @@ public class PublicRequestService {
         requests.findFirstByRentalRequestId(rentalId).ifPresent(r -> {
             boolean attend = RequestWorkflow.VALIDATED.equals(r.status) || RequestWorkflow.MATCHED.equals(r.status)
                     || (termine && RequestWorkflow.MISSION.equals(r.status));
-            if (attend) setMission(r.id, termine);
+            if (attend) avancerMission(r.id, termine);
         });
     }
 
@@ -1695,6 +1719,11 @@ public class PublicRequestService {
         r.updatedAt = Instant.now().toString();
         r = requests.save(r);
         audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, previous + " vers " + target);
+        // La note reste interne : le candidat apprend la décision, pas le commentaire.
+        if (RequestWorkflow.SEARCHING.equals(target) && emails != null && INTENT_JOIN_TECHNICAL_TEAM.equals(r.intent)) {
+            emails.candidate(r, "Votre candidature est retenue",
+                    "VOLTA a étudié votre dossier et souhaite aller plus loin. L'équipe vous contacte pour un entretien.", Map.of());
+        }
         if (RequestWorkflow.CLOSED.equals(target) && !RequestWorkflow.CLOSED.equals(previous) && emails != null) {
             emails.requestClosed(r, blank(notes) ? null : notes.trim(), false);
         }

@@ -527,6 +527,7 @@ public class CompanyContractService {
         notifications.save(ci.volta.backend.model.Notification.forUser(
                 "n-" + java.util.UUID.randomUUID().toString().substring(0, 8),
                 cible.id, cible.role, message, java.time.LocalDate.now().toString()));
+        if (emails != null) emails.notice(cible, message, "/connexion");
     }
 
     /** La pièce du gérant, pour que l'administration puisse la regarder. */

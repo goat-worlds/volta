@@ -124,6 +124,41 @@ public class TransactionEmails {
                 "VOLTA | " + subject, c.html(), c.text(), List.of()));
     }
 
+    private static String objet(String message) {
+        String s = message.replaceAll("\\s+", " ").trim();
+        return "VOLTA | " + (s.length() > 120 ? s.substring(0, 119) + "…" : s);
+    }
+
+    private static String phrase(String message) {
+        String s = message.trim();
+        return s.matches("(?s).*[.!?]$") ? s : s + ".";
+    }
+
+    /** Une notification de l'espace, doublée d'un e-mail à la même personne. */
+    public void notice(UserAccount u, String message, String path) {
+        if (u == null || !has(u.email)) return;
+        EmailLayout.Content c = EmailLayout.Content.titled("Du nouveau sur VOLTA").paragraph(phrase(message))
+                .button("Ouvrir mon espace", site + path);
+        brevo.send(new BrevoService.Email("account.notice", List.of(new BrevoService.Recipient(u.email, u.name)),
+                objet(message), c.html(), c.text(), List.of()));
+    }
+
+    /** Un événement que l'équipe VOLTA doit traiter. */
+    public void team(String message, String path) {
+        EmailLayout.Content c = EmailLayout.Content.titled("À traiter").paragraph(phrase(message))
+                .button("Ouvrir dans la console", site + path);
+        brevo.send(new BrevoService.Email("team.notice", admins.recipients(), objet(message), c.html(), c.text(), List.of()));
+    }
+
+    /** La prestation commence ou s'achève : le client le sait sans rouvrir son espace. */
+    public void requestProgress(PublicRequest r, boolean termine) {
+        send(termine ? "request.done" : "request.started",
+                "VOLTA | Prestation " + r.reference + (termine ? " terminée" : " démarrée"), Contact.of(r),
+                "Suivre ma demande", track(r), consoleLink("/admin/demandes", r.reference),
+                c -> requestRows(c, r, termine ? "Prestation terminée" : "Prestation en cours"),
+                termine ? "Prestation terminée" : "Prestation démarrée", List.of());
+    }
+
     /** Au candidat, qu'il ait un compte ou non : son entretien, puis la réponse. */
     public void candidate(PublicRequest r, String subject, String text, java.util.Map<String, String> rows) {
         if (!has(r.contactEmail)) return;
@@ -314,6 +349,12 @@ public class TransactionEmails {
                     rentalRows(c, r, e, "Annulée");
                     c.row("Motif", motif);
                 }, "Réservation annulée", List.of());
+    }
+
+    public void rentalStarted(RentalRequest r, Equipment e, UserAccount client) {
+        send("rental.started", "VOLTA | Réservation " + r.reference + " démarrée", Contact.of(r, client),
+                "Voir ma réservation", rentalsLink(), consoleLink("/admin/requests", r.reference),
+                c -> rentalRows(c, r, e, "En cours"), "Prestation démarrée", List.of());
     }
 
     public void rentalCompleted(RentalRequest r, Equipment e, UserAccount client) {

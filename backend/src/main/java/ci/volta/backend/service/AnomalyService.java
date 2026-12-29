@@ -78,6 +78,21 @@ public class AnomalyService {
                 userId, role, message, today()));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ci.volta.backend.messaging.TransactionEmails emails;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.repository.UserRepository users;
+
+    /** La même nouvelle par e-mail, quand aucun e-mail dédié ne la porte déjà. */
+    private void ecrire(String userId, String message, String path) {
+        if (emails == null || userId == null || userId.isBlank()) return;
+        emails.notice(users.findById(userId).orElse(null), message, path);
+    }
+
+    private void ecrireEquipe(String message, String path) {
+        if (emails != null) emails.team(message, path);
+    }
+
     private Anomaly load(String id) {
         return anomalies.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Anomalie introuvable : " + id));
@@ -141,6 +156,7 @@ public class AnomalyService {
         inspections.save(inspection);
 
         notifyUser(a.assignedTo, "SUPPLIER", "Anomalie " + a.severity.toLowerCase() + " relevée sur " + eq.name + " (" + a.reference + ")");
+        ecrire(a.assignedTo, "Anomalie " + a.severity.toLowerCase() + " relevée sur " + eq.name + " (" + a.reference + ")", "/supplier/anomalies");
         audit.record("ANOMALY_OPENED", "ANOMALY", a.id, a.reference,
                 eq.name + " — " + a.severity + " — " + a.description);
         return a;
@@ -184,10 +200,13 @@ public class AnomalyService {
 
         if (AnomalyWorkflow.SUBMITTED.equals(target)) {
             notify("ADMIN", "Action corrective soumise pour l'anomalie " + a.reference);
+            ecrireEquipe("Action corrective soumise pour l'anomalie " + a.reference, "/admin/anomalies");
         } else if (AnomalyWorkflow.RESOLVED.equals(target) || AnomalyWorkflow.CLOSED.equals(target)) {
             notifyUser(a.assignedTo, "SUPPLIER", "Anomalie " + a.reference + " " + (AnomalyWorkflow.RESOLVED.equals(target) ? "résolue" : "clôturée"));
+            ecrire(a.assignedTo, "Anomalie " + a.reference + " " + (AnomalyWorkflow.RESOLVED.equals(target) ? "résolue" : "clôturée"), "/supplier/anomalies");
         } else if (AnomalyWorkflow.IN_PROGRESS.equals(target) && AnomalyWorkflow.UNDER_REVIEW.equals(previous)) {
             notifyUser(a.assignedTo, "SUPPLIER", "Anomalie " + a.reference + " renvoyée en traitement");
+            ecrire(a.assignedTo, "Anomalie " + a.reference + " renvoyée en traitement", "/supplier/anomalies");
         }
         audit.record("ANOMALY_" + target, "ANOMALY", a.id, a.reference, previous + " vers " + target);
         return a;

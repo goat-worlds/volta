@@ -92,6 +92,16 @@ public class ReservationService {
                 userId, role, message, today()));
     }
 
+    /** La même nouvelle par e-mail, quand aucun e-mail dédié ne la porte déjà. */
+    private void ecrire(String userId, String message, String path) {
+        if (emails == null || userId == null || userId.isBlank()) return;
+        emails.notice(users.findById(userId).orElse(null), message, path);
+    }
+
+    private void ecrireEquipe(String message, String path) {
+        if (emails != null) emails.team(message, path);
+    }
+
     private RentalRequest move(RentalRequest r, String target, String action, String details) {
         RentalWorkflow.checkTransition(r.status, target);
         r.status = target;
@@ -121,6 +131,7 @@ public class ReservationService {
                 accepted ? "RENTAL_ACCEPTED_BY_SUPPLIER" : "RENTAL_DECLINED_BY_SUPPLIER", null);
         notify("ADMIN", (accepted ? "Fournisseur d'accord pour " : "Fournisseur indisponible pour ")
                 + saved.reference + " — " + (accepted ? "à confirmer" : "réservation refusée"));
+        if (accepted) ecrireEquipe("Fournisseur d'accord pour " + saved.reference + " : réservation à confirmer", "/admin/demandes");
         if (!accepted && emails != null) emails.rentalDeclined(saved, equipmentOf(saved), clientOf(saved));
         return saved;
     }
@@ -132,6 +143,7 @@ public class ReservationService {
         r.adminNote = note == null ? r.adminNote : note.trim();
         RentalRequest saved = move(r, RentalWorkflow.QUALIFIED, "RENTAL_QUALIFIED", note);
         notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " qualifiée par VOLTA — votre réponse est attendue");
+        ecrire(saved.supplierId, "Réservation " + saved.reference + " qualifiée par VOLTA — votre réponse est attendue", "/supplier/demandes");
         return saved;
     }
 
@@ -142,6 +154,7 @@ public class ReservationService {
         if (note != null && !note.isBlank()) r.adminNote = note.trim();
         RentalRequest saved = move(r, RentalWorkflow.CONFIRMED, "RENTAL_CONFIRMED", note);
         notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " confirmée — mise en relation avec le client");
+        ecrire(saved.supplierId, "Réservation " + saved.reference + " confirmée — mise en relation avec le client", "/supplier/demandes");
         notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " est confirmée");
         if (bookingContracts != null) bookingContracts.rentalConfirmed(saved.id, null, null);
         return saved;
@@ -164,6 +177,7 @@ public class ReservationService {
         currentUser.requireOwnership(r.supplierId, "cette réservation");
         RentalRequest saved = move(r, RentalWorkflow.IN_PROGRESS, "RENTAL_STARTED", null);
         if (currentUser.isAdmin()) demandes.suivreReservation(saved.id, false);
+        if (emails != null) emails.rentalStarted(saved, equipmentOf(saved), clientOf(saved));
         return saved;
     }
 
@@ -188,6 +202,7 @@ public class ReservationService {
         RentalRequest saved = move(r, RentalWorkflow.CANCELLED, "RENTAL_CANCELLED", reason);
         demandes.fermerAvecReservation(saved.id, reason.trim());
         notifyUser(saved.supplierId, "SUPPLIER", "Réservation " + saved.reference + " annulée par VOLTA");
+        ecrire(saved.supplierId, "Réservation " + saved.reference + " annulée par VOLTA", "/supplier/demandes");
         notifyUser(saved.clientId, "CLIENT", "Votre réservation " + saved.reference + " a été annulée");
         if (emails != null) emails.rentalCancelled(saved, equipmentOf(saved), clientOf(saved), reason.trim());
         return saved;
