@@ -8,7 +8,7 @@ export default function TechnicalDashboard() {
   const { inspections, equipment, notifications, currentUser } = useStore()
   // Les missions de l'équipe connectée. L'identifiant en dur affichait à tout
   // technicien les missions d'une seule équipe.
-  const mine = inspections.filter((i) => i.technicalTeamId === currentUser?.id)
+  const mine = inspections.filter((i) => i.technicalTeamId === currentUser?.id && i.status !== 'CANCELLED')
   const assigned = mine.filter((i) => i.status === 'ASSIGNED')
   const inProgress = mine.filter((i) => i.status === 'IN_PROGRESS')
   const done = mine.filter((i) => i.status === 'DONE')

@@ -43,10 +43,11 @@ export default function TechnicalInspection() {
   const field = 'w-full rounded-lg border border-slate-300 p-2 text-sm'
   const label = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-500'
 
-  if (!inspection || !eq) {
+  // Réattribuée ou annulée pendant qu'elle était ouverte : elle ne se remplit plus.
+  if (!inspection || !eq || inspection.status === 'CANCELLED') {
     return (
       <div>
-        <EmptyState title="Inspection introuvable" />
+        <EmptyState title="Mission indisponible" subtitle="Elle a été annulée ou confiée à un autre technicien." />
         <div className="mt-4">
           <LinkButton to="/technical/missions" tone="secondary" size="sm">
             <ArrowLeft size={14} />

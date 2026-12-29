@@ -133,7 +133,7 @@ export interface Inspection {
   reference: string
   technicalTeamId: string
   assignedAt: string
-  status: 'ASSIGNED' | 'IN_PROGRESS' | 'DONE'
+  status: 'ASSIGNED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED'
   checklist: ChecklistItem[]
   photos: string[]
   anomalies: string[]

@@ -1,5 +1,6 @@
 import VilleInput from '../../components/VilleInput'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Ban, Pencil, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import { useStore, type UserInput } from '../../store/StoreContext'
 import { Button, Card, Modal, PageTitle } from '../../components/ui'
@@ -39,7 +40,15 @@ export default function AdminUsers() {
   const [role, setRole] = useState<Role | ''>('')
 
   // `null` ferme la fenêtre ; un objet sans id est une création.
-  const [editing, setEditing] = useState<{ id?: string; form: UserInput } | null>(null)
+  // La page Vérifications y mène pour ouvrir un compte technicien (?nouveau=TECHNICAL).
+  const [params, setParams] = useSearchParams()
+  const [editing, setEditing] = useState<{ id?: string; form: UserInput } | null>(() =>
+    params.get('nouveau') === 'TECHNICAL' ? { form: { ...EMPTY, role: 'TECHNICAL' } } : null,
+  )
+  const fermer = () => {
+    setEditing(null)
+    if (params.has('nouveau')) setParams({}, { replace: true })
+  }
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const toast = useToast()
@@ -71,9 +80,9 @@ export default function AdminUsers() {
         showToast('Compte mis à jour.')
       } else {
         await createUser(editing.form)
-        showToast('Compte créé.')
+        showToast(editing.form.role === 'TECHNICAL' ? 'Compte créé. Le technicien est prévenu par e-mail.' : 'Compte créé.')
       }
-      setEditing(null)
+      fermer()
     } catch (err) {
       setFormError(errorMessage(err))
     } finally {
@@ -227,7 +236,7 @@ export default function AdminUsers() {
 
       <Modal
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={fermer}
         title={editing?.id ? 'Modifier le compte' : 'Nouveau compte'}
       >
         {editing && (
@@ -297,7 +306,7 @@ export default function AdminUsers() {
 
             <div className="flex justify-end gap-2">
               <button
-                onClick={() => setEditing(null)}
+                onClick={fermer}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Annuler

@@ -129,6 +129,27 @@ public class VoltaService {
         this.currentUser = currentUser;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ci.volta.backend.messaging.TransactionEmails emails;
+
+    /** Le technicien apprend que son compte existe. Le mot de passe ne voyage jamais par e-mail. */
+    static void bienvenueTechnicien(ci.volta.backend.messaging.TransactionEmails emails, UserAccount u) {
+        emails.toUser("account.technical", u, "Votre compte technicien est ouvert", "Votre compte technicien est ouvert",
+                "VOLTA vous a ouvert un compte pour vérifier des engins. Connectez-vous avec cette adresse et le mot de passe "
+                        + "remis par VOLTA. Si vous ne l'avez pas, choisissez « Mot de passe oublié ».",
+                Map.of("Identifiant", u.email), "Me connecter", "/connexion");
+    }
+
+    private void missionParEmail(Inspection i, Equipment eq, UserAccount tech) {
+        if (emails == null) return;
+        Map<String, String> lignes = new java.util.LinkedHashMap<>();
+        lignes.put("Mission", i.reference);
+        lignes.put("Engin", eq.name);
+        lignes.put("Lieu", eq.location);
+        emails.toUser("inspection.assigned", tech, "Vérification " + i.reference + " à réaliser", "Nouvelle vérification",
+                "VOLTA vous confie la vérification d'un engin.", lignes, "Ouvrir la mission", "/technical/missions");
+    }
+
     private static String today() {
         return LocalDate.now().toString();
     }
@@ -367,6 +388,7 @@ public class VoltaService {
         u.emailVerifiedAt = java.time.Instant.now();
         u = userRepository.save(u);
         audit.record("USER_CREATED", "USER", u.id, u.email, "Rôle : " + u.role);
+        if (CurrentUser.ROLE_TECHNICAL.equals(role) && emails != null) bienvenueTechnicien(emails, u);
         return view(u, true, true);
     }
 
@@ -417,6 +439,11 @@ public class VoltaService {
             if (!role.equalsIgnoreCase(u.role) && me.id.equals(id)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Vous ne pouvez pas changer votre propre rôle");
+            }
+            if (!role.equalsIgnoreCase(u.role) && CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(u.role)
+                    && inspectionRepository.countByTechnicalTeamIdAndStatusIn(u.id, OUVERTES) > 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Ce technicien a des vérifications en cours : confiez-les d'abord à un autre");
             }
             if (!role.equalsIgnoreCase(u.role)) {
                 audit.record("USER_ROLE_CHANGED", "USER", u.id, u.email, u.role + " vers " + role);
@@ -952,16 +979,7 @@ public class VoltaService {
         Equipment eq = getEquipment(equipmentId);
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.PENDING_INSPECTION);
 
-        UserAccount inspector = userRepository.findById(technicalTeamId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "Membre de l'équipe technique introuvable"));
-        if (!CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(inspector.role)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Une inspection ne peut être assignée qu'à un membre de l'équipe technique");
-        }
-        if (inspector.suspendedAt != null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce technicien est suspendu");
-        }
+        UserAccount inspector = technicienPour(eq, technicalTeamId);
 
         Inspection inspection = new Inspection();
         inspection.id = newId("insp");
@@ -981,7 +999,77 @@ public class VoltaService {
         audit.record("INSPECTION_ASSIGNED", "INSPECTION", inspection.id, inspection.reference,
                 eq.name + " confié à " + inspector.name);
         emit("INSPECTION_ASSIGNED", eq);
+        missionParEmail(inspection, eq, inspector);
         return inspection;
+    }
+
+    /** Une inspection qui attend encore son rapport. */
+    private static final List<String> OUVERTES = List.of("ASSIGNED", "IN_PROGRESS");
+
+    /** Le technicien à qui l'on confie cet engin : de l'équipe, actif, et pas son propriétaire. */
+    private UserAccount technicienPour(Equipment eq, String userId) {
+        UserAccount t = userId == null ? null : userRepository.findById(userId).orElse(null);
+        if (t == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Membre de l'équipe technique introuvable");
+        }
+        if (!CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(t.role)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Une inspection ne peut être assignée qu'à un membre de l'équipe technique");
+        }
+        if (t.suspendedAt != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce technicien est suspendu");
+        }
+        if (t.id.equals(eq.supplierId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Un technicien ne vérifie pas son propre engin");
+        }
+        return t;
+    }
+
+    /**
+     * Confie une mission ouverte à un autre technicien (absence, suspension).
+     *
+     * La saisie déjà faite est gardée, mais la mission repart à « assignée » :
+     * celui qui signera le rapport l'ouvre lui-même et relit chaque point.
+     */
+    public Inspection reassignInspection(String inspectionId, String technicalTeamId) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        Inspection inspection = getInspection(inspectionId);
+        if (!OUVERTES.contains(inspection.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette vérification n'est plus en cours");
+        }
+        Equipment eq = getEquipment(inspection.equipmentId);
+        UserAccount nouveau = technicienPour(eq, technicalTeamId);
+        String ancien = inspection.technicalTeamId;
+        if (nouveau.id.equals(ancien)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce technicien a déjà cette mission");
+        }
+        inspection.technicalTeamId = nouveau.id;
+        inspection.assignedAt = today();
+        inspection.status = "ASSIGNED";
+        inspection = inspectionRepository.save(inspection);
+        // Hors de la table des transitions : elle ouvrirait une seconde mission sur le même engin.
+        eq.status = EquipmentWorkflow.PENDING_INSPECTION;
+        equipmentRepository.save(eq);
+        notifyUser(ancien, "TECHNICAL", "La mission " + inspection.reference + " (" + eq.name + ") est confiée à un autre technicien");
+        notifyUser(nouveau.id, "TECHNICAL", "Nouvelle mission assignée : " + eq.name);
+        audit.record("INSPECTION_REASSIGNED", "INSPECTION", inspection.id, inspection.reference,
+                eq.name + " : " + ancien + " vers " + nouveau.name);
+        missionParEmail(inspection, eq, nouveau);
+        return inspection;
+    }
+
+    /** La décision de l'administration, dite à celui qui a vérifié l'engin. */
+    private void prevenirVerificateur(Equipment eq, String decision) {
+        derniereInspection(eq.id).ifPresent(i ->
+                notifyUser(i.technicalTeamId, "TECHNICAL", eq.name + " (" + i.reference + ") : " + decision));
+    }
+
+    /** La plus récente, par numéro : les dates s'arrêtent au jour, deux inspections peuvent partager la leur. */
+    private java.util.Optional<Inspection> derniereInspection(String equipmentId) {
+        return inspectionRepository.findByEquipmentId(equipmentId).stream()
+                .filter(i -> !"CANCELLED".equals(i.status))
+                .max(java.util.Comparator.comparing((Inspection i) -> i.reference == null ? 0 : i.reference.length())
+                        .thenComparing(i -> i.reference == null ? "" : i.reference));
     }
 
     /**
@@ -994,6 +1082,9 @@ public class VoltaService {
         Inspection inspection = getInspection(inspectionId);
         currentUser.requireOwnership(inspection.technicalTeamId, "cette inspection");
 
+        if (!"ASSIGNED".equals(inspection.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette mission n'attend pas d'être démarrée");
+        }
         Equipment target = getEquipment(inspection.equipmentId);
         EquipmentWorkflow.checkTransition(target.status, EquipmentWorkflow.INSPECTION_IN_PROGRESS);
 
@@ -1055,6 +1146,9 @@ public class VoltaService {
      * appel direct à l'API.
      */
     private void requireStillEditable(Inspection inspection) {
+        if ("CANCELLED".equals(inspection.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette mission est annulée");
+        }
         if ("DONE".equals(inspection.status)) {
             EquipmentWorkflow.checkReportEditable(getEquipment(inspection.equipmentId).status);
         }
@@ -1160,6 +1254,14 @@ public class VoltaService {
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.REJECTED);
         eq.status = "REJECTED";
         eq.level = null;
+        prevenirVerificateur(eq, "engin refusé par VOLTA");
+        // Refusé avant la visite : la mission n'a plus d'objet et quitte la file du technicien.
+        inspectionRepository.findByEquipmentId(eq.id).stream()
+                .filter(i -> OUVERTES.contains(i.status))
+                .forEach(i -> {
+                    i.status = "CANCELLED";
+                    inspectionRepository.save(i);
+                });
         notifyUser(eq.supplierId, "SUPPLIER", eq.name + " a été refusé après vérification");
         eq = equipmentRepository.save(eq);
         audit.record("EQUIPMENT_REJECTED", "EQUIPMENT", eq.id, eq.reference, eq.name);
@@ -1173,6 +1275,7 @@ public class VoltaService {
         Equipment eq = getEquipment(equipmentId);
         EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.CORRECTIONS_REQUESTED);
         eq.status = "CORRECTIONS_REQUESTED";
+        prevenirVerificateur(eq, "corrections demandées au fournisseur");
         notifyUser(eq.supplierId, "SUPPLIER", "Des corrections sont demandées pour " + eq.name);
         eq = equipmentRepository.save(eq);
         audit.record("CORRECTIONS_REQUESTED", "EQUIPMENT", eq.id, eq.reference, eq.name);
@@ -1200,6 +1303,7 @@ public class VoltaService {
         eq.status = "REFERENCED";
         eq.level = normalized;
         notifyUser(eq.supplierId, "SUPPLIER", eq.name + " a été référencé " + normalized);
+        prevenirVerificateur(eq, "référencé " + normalized + " sur la base de votre rapport");
         eq = equipmentRepository.save(eq);
         audit.record("EQUIPMENT_QUALIFIED", "EQUIPMENT", eq.id, eq.reference,
                 eq.name + " — niveau " + normalized);
@@ -1209,10 +1313,14 @@ public class VoltaService {
 
     /** Dernier rapport d'inspection d'un équipement, ou null. */
     private Report latestReport(String equipmentId) {
-        return reportRepository.findAll().stream()
-                .filter(r -> equipmentId.equals(r.equipmentId))
-                .max(java.util.Comparator.comparing((Report r) -> r.submittedAt == null ? "" : r.submittedAt)
-                        .thenComparing(r -> r.id == null ? "" : r.id))
+        java.util.Comparator<Report> parDate = java.util.Comparator
+                .comparing((Report r) -> r.submittedAt == null ? "" : r.submittedAt)
+                .thenComparing(r -> r.id == null ? "" : r.id);
+        // Le rapport de la dernière inspection fait foi, pas celui d'avant les corrections.
+        return derniereInspection(equipmentId)
+                .flatMap(i -> reportRepository.findByInspectionId(i.id).stream().max(parDate))
+                .or(() -> reportRepository.findAll().stream()
+                        .filter(r -> equipmentId.equals(r.equipmentId)).max(parDate))
                 .orElse(null);
     }
 

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { CheckCircle2, AlertTriangle, XCircle, MinusCircle, ClipboardCheck, User as UserIcon, Calendar, FileText } from 'lucide-react'
 import { PrivateImage, PrivateLink } from '../PrivateFile'
+import { nomTechnicien } from '../../lib/inspections'
 import type { ChecklistItem, CheckResult, Inspection, Report, User } from '../../store/types'
 
 /**
@@ -87,7 +88,7 @@ export default function InspectionReview({ inspection, report, inspector }: Prop
             <div>
               <div className="text-xs text-slate-500">Inspecteur</div>
               <div className="font-medium text-slate-900">
-                {inspector?.company ?? inspector?.name ?? inspection?.technicalTeamId ?? '—'}
+                {nomTechnicien(inspector)}
               </div>
             </div>
           </div>

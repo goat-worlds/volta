@@ -6,11 +6,12 @@ const INSPECTION_LABEL = {
   ASSIGNED: 'À inspecter',
   IN_PROGRESS: 'En cours',
   DONE: 'Rapport envoyé',
+  CANCELLED: 'Annulée',
 } as const
 
 export default function TechnicalMissions() {
   const { inspections, equipment, users, currentUser } = useStore()
-  const mine = inspections.filter((i) => i.technicalTeamId === currentUser?.id)
+  const mine = inspections.filter((i) => i.technicalTeamId === currentUser?.id && i.status !== 'CANCELLED')
 
   return (
     <div>
@@ -24,7 +25,7 @@ export default function TechnicalMissions() {
             const supplier = users.find((u) => u.id === eq?.supplierId)
             return (
               <Card key={i.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                <img loading="lazy" src={eq?.photos[0]} alt={eq?.name} className="h-20 w-32 rounded-lg object-cover" />
+                <img loading="lazy" src={eq?.photos[0] || '/images/placeholders/equipment.svg'} alt={eq?.name} className="h-20 w-32 rounded-lg object-cover" />
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{eq?.name}</span>
@@ -34,7 +35,7 @@ export default function TechnicalMissions() {
                     </span>
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    Propriétaire : {supplier?.company} · Assignée le {i.assignedAt}
+                    {eq?.location ? `Lieu : ${eq.location} · ` : ''}Propriétaire : {supplier?.company} · Assignée le {i.assignedAt}
                   </div>
                 </div>
                 <Link

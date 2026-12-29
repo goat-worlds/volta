@@ -110,6 +110,31 @@ public class TransactionEmails {
         brevo.send(new BrevoService.Email(template + ".admin", admins.recipients(), subject, a.html(), a.text(), att));
     }
 
+    /**
+     * Un message à un seul compte (fournisseur, technicien), sans copie à
+     * l'équipe : c'est elle qui vient d'agir. Sans adresse, rien ne part.
+     */
+    public void toUser(String template, UserAccount u, String subject, String title, String text,
+                       java.util.Map<String, String> rows, String button, String path) {
+        if (u == null || !has(u.email)) return;
+        EmailLayout.Content c = EmailLayout.Content.titled(title).paragraph(text);
+        rows.forEach(c::row);
+        c.button(button, site + path);
+        brevo.send(new BrevoService.Email(template, List.of(new BrevoService.Recipient(u.email, u.name)),
+                "VOLTA | " + subject, c.html(), c.text(), List.of()));
+    }
+
+    /** Un dossier de pièces attend la vérification de l'équipe. */
+    public void documentsToCheck(UserAccount u) {
+        EmailLayout.Content c = EmailLayout.Content.titled("Pièces à vérifier")
+                .paragraph("Un compte a déposé ses pièces : elles attendent votre vérification.")
+                .row("Structure", has(u.company) ? u.company : u.name)
+                .row("RCCM", u.rccm).row("DFE", u.dfe)
+                .button("Ouvrir dans la console", site + "/admin/entreprises");
+        brevo.send(new BrevoService.Email("documents.admin", admins.recipients(),
+                "VOLTA | Pièces à vérifier", c.html(), c.text(), List.of()));
+    }
+
     // ------------------------------------------------------------------ demandes publiques
 
     private static String intentLabel(PublicRequest r) {
@@ -194,14 +219,15 @@ public class TransactionEmails {
     public void supplierAnsweredOrder(PublicRequest r, UserAccount supplier, boolean accepted, String motif) {
         Contact c = new Contact(supplier.name, supplier.company, supplier.phone, supplier.email, supplier.city);
         send(accepted ? "order.supplier.accepted" : "order.supplier.refused",
-                "VOLTA | Commande " + r.reference + (accepted ? " confirmée" : " refusée") + " par le fournisseur", c,
+                "VOLTA | " + (r.totalAmount == null ? "Demande " : "Commande ") + r.reference
+                        + (accepted ? " confirmée" : " refusée") + " par le fournisseur", c,
                 "Mes demandes", site + "/supplier/demandes", consoleLink("/admin/demandes", r.reference),
                 content -> {
                     content.row("Référence", r.reference)
-                     .row("Total commande", Formats.money(r.totalAmount))
+                     .row("Total commande", r.totalAmount == null ? null : Formats.money(r.totalAmount))
                      .row("Réponse", accepted ? "Confirmée — VOLTA valide et confirme au client" : "Refusée")
                      .row("Motif", motif);
-                }, accepted ? "Commande confirmée" : "Commande refusée", List.of());
+                }, accepted ? "Commande confirmée" : r.totalAmount == null ? "Demande refusée" : "Commande refusée", List.of());
     }
 
     public void requestQuoteSent(PublicRequest r) {

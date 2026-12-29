@@ -95,6 +95,7 @@ interface Store {
   addEquipment: (e: Omit<Equipment, 'id' | 'reference' | 'status' | 'level' | 'createdAt'>) => Promise<Equipment>
   submitEquipment: (equipmentId: string) => Promise<void>
   assignInspection: (equipmentId: string, technicalTeamId: string) => Promise<void>
+  reassignInspection: (inspectionId: string, technicalTeamId: string) => Promise<void>
   startInspection: (inspectionId: string) => Promise<void>
   updateChecklist: (inspectionId: string, checklist: ChecklistItem[]) => Promise<void>
   submitReport: (inspectionId: string, summary: string, checklist: ChecklistItem[]) => Promise<void>
@@ -694,6 +695,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async assignInspection(equipmentId, technicalTeamId) {
         await apiPost('/inspections', { equipmentId, technicalTeamId })
+        await reload()
+      },
+
+      async reassignInspection(inspectionId, technicalTeamId) {
+        await apiPost(`/inspections/${inspectionId}/reassign`, { technicalTeamId })
         await reload()
       },
 

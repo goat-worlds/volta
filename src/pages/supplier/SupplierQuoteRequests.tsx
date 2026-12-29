@@ -118,30 +118,30 @@ export default function SupplierQuoteRequests() {
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {aConfirmer && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busy === r.id}
-                        onClick={() =>
-                          void agir(r.id, () => supplierRespondToOrder(r.id, true), 'Commande confirmée — VOLTA est prévenue')
-                        }
-                        className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        Accepter la commande
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy === r.id}
-                        onClick={() => {
-                          const motif = window.prompt('Pourquoi refusez-vous cette commande ? (lu par VOLTA)')
-                          if (motif === null) return
-                          void agir(r.id, () => supplierRespondToOrder(r.id, false, motif), 'Commande refusée — VOLTA est prévenue')
-                        }}
-                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-red-300 hover:text-red-700 disabled:opacity-50"
-                      >
-                        Refuser
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      disabled={busy === r.id}
+                      onClick={() =>
+                        void agir(r.id, () => supplierRespondToOrder(r.id, true), 'Commande confirmée — VOLTA est prévenue')
+                      }
+                      className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Accepter la commande
+                    </button>
+                  )}
+                  {(aConfirmer || aChiffrer) && (
+                    <button
+                      type="button"
+                      disabled={busy === r.id}
+                      onClick={() => {
+                        const motif = window.prompt('Pourquoi refusez-vous cette demande ? (lu par VOLTA)')
+                        if (motif === null) return
+                        void agir(r.id, () => supplierRespondToOrder(r.id, false, motif), 'Refus enregistré — VOLTA est prévenue')
+                      }}
+                      className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+                    >
+                      Refuser
+                    </button>
                   )}
                   {accepte && (
                     <button

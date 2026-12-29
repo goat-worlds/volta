@@ -1,8 +1,10 @@
 import { useLiveResource } from './useLiveResource'
 import { attendFournisseur, attendVolta, type AdminRequestView, type MyRequestView } from '../services/requests'
 import { useMemo } from 'react'
+import { estOuverte } from '../lib/inspections'
+import { dossierAVerifier } from '../lib/dossiers'
 import { useStore } from './StoreContext'
-import type { Role } from './types'
+import type { Role, User } from './types'
 
 /**
  * Ce qui attend l'utilisateur, rubrique par rubrique.
@@ -21,11 +23,12 @@ import type { Role } from './types'
  */
 export function useShellBadges(role: Role): Record<string, number> {
   const {
-    currentUser, equipment, inspections,
+    currentUser, equipment, inspections, users,
   } = useStore()
 
   // Les demandes et commandes du centre unique : ce qui attend une décision.
   const { data: demandesAdmin } = useLiveResource<AdminRequestView[]>(role === 'ADMIN' ? '/admin/requests' : null)
+  const { data: dossiers } = useLiveResource<User[]>(role === 'ADMIN' ? '/admin/companies' : null)
   const { data: demandesFournisseur } = useLiveResource<AdminRequestView[]>(
     role === 'SUPPLIER' ? '/supplier/requests' : null,
   )
@@ -48,12 +51,17 @@ export function useShellBadges(role: Role): Record<string, number> {
     if (role === 'TECHNICAL') {
       // Une mission compte tant que son rapport n'est pas parti.
       counts['/technical/missions'] = inspections.filter(
-        (i) => i.technicalTeamId === me && i.status !== 'DONE',
+        (i) => i.technicalTeamId === me && estOuverte(i),
       ).length
     }
 
     if (role === 'ADMIN') {
-      counts['/admin/inspections'] = equipment.filter((e) => e.status === 'SUBMITTED').length
+      // À confier, à trancher, ou bloquées chez un technicien suspendu.
+      const suspendus = new Set(users.filter((u) => u.suspendedAt).map((u) => u.id))
+      counts['/admin/inspections'] =
+        equipment.filter((e) => e.status === 'SUBMITTED' || e.status === 'PENDING_ADMIN_REVIEW').length
+        + inspections.filter((i) => estOuverte(i) && suspendus.has(i.technicalTeamId)).length
+      counts['/admin/entreprises'] = (dossiers ?? []).filter(dossierAVerifier).length
       counts['/admin/demandes'] = (demandesAdmin ?? []).filter(attendVolta).length
     }
 
@@ -63,6 +71,6 @@ export function useShellBadges(role: Role): Record<string, number> {
     }
 
     return counts
-  }, [role, currentUser?.id, equipment, inspections,
+  }, [role, currentUser?.id, equipment, inspections, users, dossiers,
       demandesAdmin, demandesFournisseur, demandesClient])
 }

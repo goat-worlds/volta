@@ -742,16 +742,47 @@ public class PublicRequestService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Une demande ne se transmet qu'à un fournisseur");
         }
-        RequestWorkflow.checkTransition(r.status, RequestWorkflow.SEARCHING);
+        if (supplier.suspendedAt != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce fournisseur est suspendu");
+        }
+        if (prixFige(r)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Une commande au prix catalogue ne va qu'au propriétaire de l'engin");
+        }
+        // « Transmettre à un autre » : le dossier change de main sans changer d'étape.
+        if (!RequestWorkflow.SEARCHING.equals(r.status)) {
+            RequestWorkflow.checkTransition(r.status, RequestWorkflow.SEARCHING);
+        } else if (supplier.id.equals(r.supplierId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce fournisseur a déjà cette demande");
+        }
+        prevenirReprise(r);
 
         r.supplierId = supplier.id;
+        r.supplierDecision = null;
+        r.supplierDecidedAt = null;
         r.status = RequestWorkflow.SEARCHING;
         trace(r, "Transmise à " + supplier.name + (blank(note) ? "" : " — " + note.trim()));
         r = requests.save(r);
 
         notifyUser(supplier.id, CurrentUser.ROLE_SUPPLIER, "Demande à chiffrer : " + r.subject + " (" + r.reference + ")");
         audit.record("REQUEST_TRANSMITTED", "REQUEST", r.id, r.reference, "vers " + supplier.name);
+        if (emails != null) {
+            java.util.Map<String, String> besoin = new java.util.LinkedHashMap<>();
+            besoin.put("Référence", r.reference);
+            besoin.put("Objet", r.subject);
+            besoin.put("Lieu", r.location);
+            besoin.put("Durée", valeur(r, "duration"));
+            emails.toUser("request.supplier", supplier, "Demande " + r.reference + " à chiffrer", "Demande à chiffrer",
+                    "VOLTA vous confie une demande : proposez votre prix, ou refusez-la si vous ne pouvez pas l'honorer.",
+                    besoin, "Répondre", "/supplier/demandes");
+        }
         return AdminView.of(r);
+    }
+
+    /** Le fournisseur qui avait la demande apprend qu'il n'a plus rien à y faire. */
+    private void prevenirReprise(PublicRequest r) {
+        notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER,
+                "La demande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
     }
 
     /** VOLTA chiffre elle-même : la demande ne part chez personne. */
@@ -762,6 +793,7 @@ public class PublicRequestService {
 
         // Une demande reprise en main après avoir été transmise ne doit plus
         // montrer son ancien destinataire : il n'a plus rien à en faire.
+        prevenirReprise(r);
         r.supplierId = null;
         r.status = RequestWorkflow.QUOTE_DRAFT;
         trace(r, "Prise en charge par VOLTA" + (blank(note) ? "" : " — " + note.trim()));
@@ -789,6 +821,7 @@ public class PublicRequestService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Cette demande ne vous a pas été transmise");
         }
+        contracts.requireNotSuspended();
         if (prixFige(r)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Le prix de cette commande est celui du catalogue : acceptez-la ou refusez-la");
@@ -805,8 +838,7 @@ public class PublicRequestService {
         // VOLTA chiffre une demande qu'elle avait transmise : elle la reprend.
         // Le fournisseur ne la voit plus et n'a pas à la chiffrer de son côté.
         if (admin && r.supplierId != null) {
-            notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER,
-                    "La demande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
+            prevenirReprise(r);
             r.supplierId = null;
         }
         r.offerAmount = amount;
@@ -845,6 +877,9 @@ public class PublicRequestService {
         audit.record("REQUEST_CLOSED", "REQUEST", r.id, r.reference, blank(motif) ? "" : motif.trim());
         notifyUser(r.clientId, CurrentUser.ROLE_CLIENT, "Votre demande " + r.reference + " a été clôturée par VOLTA");
         if (emails != null) emails.requestClosed(r, blank(motif) ? null : motif.trim(), refus);
+        if (r.rentalRequestId == null) {
+            notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER, "La demande " + r.reference + " a été clôturée par VOLTA");
+        }
         annulerReservation(r);
         return AdminView.of(r);
     }
@@ -946,6 +981,21 @@ public class PublicRequestService {
 
         notify(CurrentUser.ROLE_ADMIN,
                 (accepted ? "Commande reçue, proposition acceptée" : "Proposition refusée") + " — " + r.reference);
+        // Celui qui a donné le prix apprend la réponse : c'est à lui de démarrer.
+        notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER, accepted
+                ? "Votre prix est accepté sur " + r.reference + " : vous pouvez démarrer la prestation"
+                : "Le client n'a pas retenu votre prix sur " + r.reference);
+        if (accepted && emails != null && !blank(r.supplierId)) {
+            java.util.Map<String, String> marche = new java.util.LinkedHashMap<>();
+            marche.put("Référence", r.reference);
+            marche.put("Objet", r.subject);
+            marche.put("Lieu", r.location);
+            marche.put("Votre prix", ci.volta.backend.messaging.Formats.money(r.offerAmount));
+            emails.toUser("request.supplier.won", users.findById(r.supplierId).orElse(null),
+                    "Votre prix est accepté — " + r.reference, "Votre prix est accepté",
+                    "Le client a accepté votre proposition. Démarrez la prestation depuis votre espace.",
+                    marche, "Ouvrir la demande", "/supplier/demandes");
+        }
         audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, "réponse du client");
         if (accepted && bookingContracts != null) {
             // Un seul e-mail après le commit : contrat et bon de commande joints.
@@ -981,6 +1031,10 @@ public class PublicRequestService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cet engin n'a pas de fournisseur partenaire : VOLTA doit gérer la commande");
         }
+        if (supplier.suspendedAt != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce fournisseur est suspendu : VOLTA doit gérer la commande");
+        }
         RequestWorkflow.checkTransition(r.status, RequestWorkflow.SEARCHING);
         r.supplierId = supplier.id;
         r.supplierDecision = null;
@@ -1009,8 +1063,13 @@ public class PublicRequestService {
         if (r.supplierId == null || !r.supplierId.equals(me.id)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette commande ne vous a pas été transmise");
         }
-        if (!prixFige(r) || !RequestWorkflow.SEARCHING.equals(r.status) || r.supplierDecision != null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande n'attend pas votre réponse");
+        contracts.requireNotSuspended();
+        if (!RequestWorkflow.SEARCHING.equals(r.status) || r.supplierDecision != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette demande n'attend pas votre réponse");
+        }
+        // Une demande libre s'accepte en donnant un prix ; elle peut se refuser ici.
+        if (accepted && !prixFige(r)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Proposez votre prix pour accepter cette demande");
         }
         String now = Instant.now().toString();
         r.supplierDecidedAt = now;
@@ -1022,7 +1081,7 @@ public class PublicRequestService {
             // Rendue à VOLTA : un cran en arrière, et le fournisseur ne la voit plus.
             r.status = RequestWorkflow.QUALIFYING;
             r.supplierId = null;
-            trace(r, "Commande refusée par le fournisseur " + me.name
+            trace(r, (prixFige(r) ? "Commande" : "Demande") + " refusée par le fournisseur " + me.name
                     + (blank(motif) ? "" : " : " + motif.trim()));
         }
         AdminView vue = AdminView.of(r);
@@ -1094,6 +1153,10 @@ public class PublicRequestService {
 
         notifyUser(r.clientId, CurrentUser.ROLE_CLIENT,
                 "Votre commande " + r.reference + " est acceptée par VOLTA");
+        if (chezLeFournisseur) {
+            notifyUser(r.supplierId, CurrentUser.ROLE_SUPPLIER,
+                    "Commande " + r.reference + " validée par VOLTA : vous pouvez démarrer la prestation");
+        }
         if (repris != null) {
             notifyUser(repris, CurrentUser.ROLE_SUPPLIER,
                     "La commande " + r.reference + " a été reprise par VOLTA : aucune action de votre part");
@@ -1620,7 +1683,9 @@ public class PublicRequestService {
         if (existing.isPresent()) {
             r.createdUserId = existing.get().id;
             r.notes = (blank(r.notes) ? "" : r.notes + "\n")
-                    + "[" + today() + "] Compte existant réutilisé (" + r.contactEmail + ").";
+                    + "[" + today() + "] Compte existant réutilisé (" + r.contactEmail + ")."
+                    + (CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(existing.get().role) ? ""
+                        : " Pour lui confier des vérifications, passez-le en « Équipe technique » dans Utilisateurs.");
             return null;
         }
 
@@ -1636,7 +1701,11 @@ public class PublicRequestService {
         account.passwordHash = authService.encodePassword(rawPassword);
         // Compte ouvert par VOLTA à partir d'une candidature validée : tenu pour vérifié.
         account.emailVerifiedAt = java.time.Instant.now();
+        // La clé de connexion par téléphone, si le numéro est libre.
+        String cle = ci.volta.backend.domain.PhoneKey.of(account.phone);
+        if (cle != null && users.findByPhoneKey(cle).isEmpty()) account.phoneKey = cle;
         account = users.save(account);
+        if (emails != null) VoltaService.bienvenueTechnicien(emails, account);
 
         r.createdUserId = account.id;
         r.notes = (blank(r.notes) ? "" : r.notes + "\n")

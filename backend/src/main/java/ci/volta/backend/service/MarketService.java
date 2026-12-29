@@ -254,6 +254,7 @@ public class MarketService {
     public SaleListing submit(String id) {
         SaleListing l = load(id);
         currentUser.requireOwnership(l.sellerId, "cette annonce");
+        contracts.requireNotSuspended();
         MarketWorkflow.checkListingTransition(l.status, MarketWorkflow.SUBMITTED);
         validateComplete(l);
         l.status = MarketWorkflow.SUBMITTED;
@@ -351,6 +352,8 @@ public class MarketService {
     private ci.volta.backend.messaging.TransactionEmails transactionEmails;
     @org.springframework.beans.factory.annotation.Autowired
     private ci.volta.backend.contract.ContractService bookingContracts;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.repository.UserRepository sellers;
 
     private SaleListing listingOf(PurchaseRequest r) {
         return r.listingId == null ? null : listings.findById(r.listingId).orElse(null);
@@ -462,6 +465,23 @@ public class MarketService {
         r = purchases.save(r);
         audit.record("PURCHASE_" + target, "PURCHASE", r.id, r.reference, previous + " vers " + target);
         if (!target.equals(previous)) {
+            // Le vendeur est sollicité à cette étape : il faut qu'il le sache.
+            if (MarketWorkflow.AVAILABILITY_CHECK.equals(target)) {
+                SaleListing l = listingOf(r);
+                String titre = l == null ? r.reference : l.title;
+                notifyUser(r.sellerId, CurrentUser.ROLE_SUPPLIER,
+                        "Un acheteur s'intéresse à « " + titre + " » (" + r.reference + ") : confirmez à VOLTA qu'il est disponible");
+                if (transactionEmails != null && r.sellerId != null) {
+                    java.util.Map<String, String> lignes = new java.util.LinkedHashMap<>();
+                    lignes.put("Annonce", titre);
+                    lignes.put("Référence", r.reference);
+                    lignes.put("Quantité", String.valueOf(r.quantity));
+                    transactionEmails.toUser("market.seller", sellers.findById(r.sellerId).orElse(null),
+                            "Votre annonce intéresse un acheteur — " + r.reference, "Un acheteur s'intéresse à votre annonce",
+                            "VOLTA vérifie que l'article est toujours disponible. Si vous ne pouvez pas le livrer, signalez-le depuis votre espace.",
+                            lignes, "Voir mes annonces", "/supplier/vendre");
+                }
+            }
             if ("OFFER".equals(target) && transactionEmails != null) {
                 transactionEmails.marketOffer(r, listingOf(r));
             } else if (MarketWorkflow.VALIDATED.equals(target) && bookingContracts != null) {
@@ -518,6 +538,10 @@ public class MarketService {
         r = purchases.save(r);
 
         notify(CurrentUser.ROLE_ADMIN, trace + " — commande " + r.reference);
+        if (in.accepted()) {
+            notifyUser(r.sellerId, CurrentUser.ROLE_SUPPLIER,
+                    "L'acheteur a accepté l'offre sur " + r.reference + " : VOLTA organise la livraison avec vous");
+        }
         audit.record("PURCHASE_" + target, "PURCHASE", r.id, r.reference, previous + " vers " + target);
         if (in.accepted() && bookingContracts != null) {
             bookingContracts.purchaseValidated(r.id);

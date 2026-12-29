@@ -73,6 +73,11 @@ public class CompanyContractService {
 
     private final ci.volta.backend.repository.SessionRepository sessions;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ci.volta.backend.messaging.TransactionEmails emails;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ci.volta.backend.repository.InspectionRepository inspections;
+
     public CompanyContractService(UserRepository users, CompanyDocumentRepository documents,
                                   EquipmentRepository equipments,
                                   CurrentUser currentUser, AuditService audit,
@@ -166,6 +171,13 @@ public class CompanyContractService {
                 : "Signez le contrat de collaboration pour activer votre compte.");
     }
 
+    /** Un compte suspendu n'engage plus rien : ni prix, ni confirmation, ni annonce, ni engin. */
+    public void requireNotSuspended() {
+        if (currentUser.require().suspendedAt != null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Votre compte est suspendu. Contactez VOLTA.");
+        }
+    }
+
     /**
      * Les pièces que le compte dépose lui-même, depuis son espace.
      *
@@ -250,6 +262,14 @@ public class CompanyContractService {
 
         me = users.save(me);
         audit.record("DOCUMENTS_SUBMITTED", "USER", me.id, me.company, rccm);
+        if (change) {
+            // Sans ce signal, le dossier attendait qu'on ouvre la page par hasard.
+            notifications.save(ci.volta.backend.model.Notification.forRole(
+                    "n-" + java.util.UUID.randomUUID().toString().substring(0, 8), CurrentUser.ROLE_ADMIN,
+                    "Pièces à vérifier : " + (me.company == null || me.company.isBlank() ? me.name : me.company),
+                    java.time.LocalDate.now().toString()));
+            if (emails != null) emails.documentsToCheck(me);
+        }
         return me;
     }
 
@@ -341,6 +361,7 @@ public class CompanyContractService {
      */
     public void requireParcCapacity() {
         UserAccount me = currentUser.require();
+        requireNotSuspended();
         if (currentUser.isAdmin() || estVerifie(me)) {
             return;
         }
@@ -428,6 +449,11 @@ public class CompanyContractService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ce compte n'a pas encore signé le contrat");
         }
+        // Valider sans pièces annonçait un compte actif que le Market refusait encore.
+        if (cible.rccm == null || cible.rccm.isBlank() || cible.dfe == null || cible.dfe.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce compte n'a pas encore déposé son RCCM et sa DFE");
+        }
         cible.contractValidatedAt = Instant.now().toString();
         cible.contractValidatedBy = admin.id;
         cible = users.save(cible);
@@ -461,6 +487,14 @@ public class CompanyContractService {
         // pas à la fin de sa session.
         if (CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(cible.role) || CurrentUser.ROLE_ADMIN.equalsIgnoreCase(cible.role)) {
             sessions.deleteAll(sessions.findByUserId(cible.id));
+        }
+        long ouvertes = inspections == null ? 0 : inspections.countByTechnicalTeamIdAndStatusIn(
+                cible.id, java.util.List.of("ASSIGNED", "IN_PROGRESS"));
+        if (ouvertes > 0) {
+            notifications.save(ci.volta.backend.model.Notification.forRole(
+                    "n-" + java.util.UUID.randomUUID().toString().substring(0, 8), CurrentUser.ROLE_ADMIN,
+                    cible.name + " est suspendu : " + ouvertes + " vérification(s) à confier à un autre technicien",
+                    java.time.LocalDate.now().toString()));
         }
         audit.record("ACCOUNT_SUSPENDED", "USER", cible.id, cible.company,
                 admin.name + " — " + cible.suspendedReason);

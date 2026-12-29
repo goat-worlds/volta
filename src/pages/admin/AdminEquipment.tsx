@@ -6,6 +6,7 @@ import EquipmentFormModal from '../../components/equipment/EquipmentFormModal'
 import { apiDelete } from '../../store/api'
 import { useStore } from '../../store/StoreContext'
 import { Button, Card, EmptyState, LevelBadge, Modal, PageTitle, StatusBadge, fmtPrice } from '../../components/ui'
+import { derniereInspection, rapportDe } from '../../lib/inspections'
 import { useToast } from '../../components/feedback/Toaster'
 import InspectionReview from '../../components/Admin/InspectionReview'
 import EquipmentDecision from '../../components/Admin/EquipmentDecision'
@@ -77,8 +78,8 @@ export default function AdminEquipment() {
   const [filter, setFilter] = useState('')
 
   const selected: Equipment | undefined = equipment.find((e) => e.id === selectedId)
-  const report = selected ? reports.find((r) => r.equipmentId === selected.id) : undefined
-  const inspection = selected ? inspections.find((i) => i.equipmentId === selected.id) : undefined
+  const inspection = selected ? derniereInspection(inspections, selected.id) : undefined
+  const report = rapportDe(inspection, reports)
   const inspector = inspection ? users.find((u) => u.id === inspection.technicalTeamId) : undefined
 
   const showToast = (m: string) => toast.success(m)

@@ -168,7 +168,8 @@ export type ManagementMode = 'VOLTA_MANAGED' | 'SUPPLIER_MANAGED'
  * à chaque arrivée et descend dès que VOLTA a décidé.
  */
 export function attendVolta(r: AdminRequestView): boolean {
-  if (r.status === 'RECEIVED' || (r.status === 'QUALIFYING' && r.pricing)) return true
+  // Refusée par le fournisseur, commande ou demande libre : elle revient à VOLTA.
+  if (r.status === 'RECEIVED' || (r.status === 'QUALIFYING' && (r.pricing || r.supplierDecision === 'REFUSED'))) return true
   return r.status === 'SEARCHING' && r.pricing != null && r.supplierDecision === 'ACCEPTED'
 }
 
@@ -193,6 +194,7 @@ export const takeBackOrder = (id: string, note?: string) =>
 export const signOrder = (id: string) => apiPost<MyRequestView>(`/requests/${id}/sign-order`, { accepte: true })
 
 /** Le fournisseur confirme ou refuse la commande transmise ; le prix ne change pas. */
+/** Commande : accepter ou refuser. Demande à chiffrer : refuser seulement, le prix vaut accord. */
 export const supplierRespondToOrder = (id: string, accepted: boolean, motif?: string) =>
   apiPost<AdminRequestView>(`/supplier/requests/${id}/order-response`, { accepted, motif })
 

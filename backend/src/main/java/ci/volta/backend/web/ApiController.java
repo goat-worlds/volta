@@ -275,6 +275,15 @@ public class ApiController {
         return service.assignInspection(body.equipmentId(), body.technicalTeamId());
     }
 
+    public record ReassignBody(String technicalTeamId) {
+    }
+
+    /** L'administration confie une mission ouverte à un autre technicien. */
+    @PostMapping("/inspections/{id}/reassign")
+    public Inspection reassignInspection(@PathVariable String id, @RequestBody ReassignBody body) {
+        return service.reassignInspection(id, body.technicalTeamId());
+    }
+
     @PostMapping("/inspections/{id}/start")
     public Inspection startInspection(@PathVariable String id) {
         return service.startInspection(id);

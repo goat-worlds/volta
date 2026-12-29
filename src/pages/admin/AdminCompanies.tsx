@@ -4,6 +4,7 @@ import { Building2, Download, ShieldCheck } from 'lucide-react'
 import { useLiveResource } from '../../store/useLiveResource'
 import { apiPost } from '../../store/api'
 import { Card, EmptyState, PageTitle, StatCard } from '../../components/ui'
+import { dossierAVerifier, dossierSansPieces } from '../../lib/dossiers'
 import { useToast } from '../../components/feedback/Toaster'
 import { apiDownload } from '../../store/api'
 import type { User } from '../../store/types'
@@ -33,10 +34,12 @@ export default function AdminCompanies() {
 
   const toutes = data ?? []
   const attente = toutes
-    .filter((u) => u.contractAcceptedAt && !u.contractValidatedAt)
+    .filter(dossierAVerifier)
     .sort((a, b) => (a.contractAcceptedAt ?? '').localeCompare(b.contractAcceptedAt ?? ''))
   const aSigner = toutes.filter((u) => !u.contractAcceptedAt)
-  const actives = toutes.filter((u) => u.contractValidatedAt)
+  const sansPieces = toutes.filter(dossierSansPieces)
+  const suspendus = toutes.filter((u) => u.suspendedAt && u.contractAcceptedAt)
+  const actives = toutes.filter((u) => u.contractValidatedAt && !u.suspendedAt)
 
   const valider = async (u: User) => {
     setBusy(u.id)
@@ -123,12 +126,20 @@ export default function AdminCompanies() {
             )}
           </Section>
 
-          <Section titre="Comptes actifs" rows={actives}>
-            {(u) => (
+          <Section titre="Pièces pas encore déposées" rows={sansPieces}>
+            {() => (
               <span className="text-xs text-papier-600">
-                {u.suspendedAt ? 'Suspendu' : 'Actif'} · se gère dans Utilisateurs
+                Le titulaire doit déposer son RCCM et sa DFE.
               </span>
             )}
+          </Section>
+
+          <Section titre="Comptes actifs" rows={actives}>
+            {() => <span className="text-xs text-papier-600">Actif · se gère dans Utilisateurs</span>}
+          </Section>
+
+          <Section titre="Comptes suspendus" rows={suspendus}>
+            {() => <span className="text-xs text-papier-600">Suspendu · se gère dans Utilisateurs</span>}
           </Section>
         </div>
       )}

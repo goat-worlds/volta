@@ -372,7 +372,7 @@ function DecisionBox({
   onError,
 }: {
   request: AdminRequestView
-  suppliers: { id: string; name: string; company?: string | null }[]
+  suppliers: { id: string; name: string; company?: string | null; suspendedAt?: string | null }[]
   onAdvanced: (updated: AdminRequestView) => void
   onError: (err: unknown) => void
 }) {
@@ -472,6 +472,7 @@ function DecisionBox({
             commande. Validez pour confirmer au client.
           </>
         )}
+        {aLArrivee && !commande && request.supplierDecision === 'REFUSED' && 'Le fournisseur a refusé cette demande. '}
         {(aLArrivee || prisEnCharge) && !commande && 'Proposez votre prix : la demande est déjà reprise dans le calcul. Ou transmettez-la à un fournisseur.'}
         {transmis && !commande && (
           <>
@@ -607,7 +608,7 @@ function DecisionBox({
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200"
           >
             <option value="">Choisir…</option>
-            {suppliers.map((s) => (
+            {suppliers.filter((s) => !s.suspendedAt && s.id !== request.supplierId).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.company || s.name}
               </option>
