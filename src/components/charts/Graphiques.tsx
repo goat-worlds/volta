@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { BarChart3, Table2 } from 'lucide-react'
 import { Card } from '../ui'
+import { Ecart, useVariations } from './variations'
 import type { Part, Point } from '../../lib/statistiques'
 
 /**
@@ -155,7 +156,8 @@ export function Colonnes({ points, unite }: { points: Point[]; unite: (n: number
 }
 
 /** Une comparaison entre catégories, la valeur au bout de chaque barre. */
-export function Barres({ parts }: { parts: Part[] }) {
+export function Barres({ parts, contexte = '' }: { parts: Part[]; contexte?: string }) {
+  const ecarts = useVariations(parts, contexte)
   const max = Math.max(1, ...parts.map((p) => p.valeur))
   const total = parts.reduce((s, p) => s + p.valeur, 0)
   return (
@@ -170,12 +172,13 @@ export function Barres({ parts }: { parts: Part[] }) {
             className="group relative rounded outline-none focus-visible:ring-2 focus-visible:ring-btp-300"
           >
             <span className="block text-sm text-slate-700">{p.nom}</span>
-            <span className="mt-1 flex items-center gap-2 pr-10">
+            <span className="mt-1 flex items-center gap-2 pr-20">
               <span
-                className="h-3.5 rounded-r bg-btp-600 transition-colors group-hover:bg-btp-700 group-focus:bg-btp-700"
+                className="h-3.5 rounded-r bg-btp-600 transition-all duration-500 motion-reduce:transition-none group-hover:bg-btp-700 group-focus:bg-btp-700"
                 style={{ width: `${(p.valeur / max) * 100}%`, minWidth: p.valeur > 0 ? 3 : 0 }}
               />
               <span className="text-sm font-semibold text-acier-900">{nombre(p.valeur)}</span>
+              <Ecart valeur={ecarts[p.nom]} />
             </span>
             <span className="pointer-events-none absolute right-0 top-0 hidden rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 shadow group-hover:block group-focus:block">
               <b className="text-acier-900">{pct} %</b> du total

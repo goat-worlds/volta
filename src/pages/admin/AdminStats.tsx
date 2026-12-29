@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { BarChart3, Download } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import { Button, Card, EmptyState, PageTitle, fmtPrice } from '../../components/ui'
 import { Barres, CarteGraphique, Colonnes } from '../../components/charts/Graphiques'
+import { Ecart, useVariations } from '../../components/charts/variations'
+import StatutsEnDirect from '../../components/Admin/StatutsEnDirect'
 import type { AdminRequestView } from '../../services/requests'
 import type { PurchaseRequest, Role } from '../../store/types'
 import { ETAPES, aujourdhui, csv, lignesStat, reculer, repartition, serie, type LigneStat } from '../../lib/statistiques'
@@ -67,6 +69,17 @@ export default function AdminStats() {
     nom: PROFILS[r], valeur: users.filter((u) => u.role === r).length,
   }))
 
+  // Tant que tout n'est pas chargé, le contexte diffère : l'arrivée des données n'est pas un changement.
+  const contexte = `${jours}|${service}|${Boolean(demandes && achats)}`
+  const ecarts = useVariations(
+    [
+      { nom: 'demandes', valeur: maintenant.demandes },
+      { nom: 'commandes', valeur: maintenant.commandes },
+      { nom: 'montant', valeur: maintenant.montant },
+    ],
+    contexte,
+  )
+
   const exporter = () => {
     const url = URL.createObjectURL(new Blob([csv(lignes)], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
@@ -129,9 +142,9 @@ export default function AdminStats() {
 
       <div className={loading || chargeAchats ? 'opacity-50' : ''}>
         <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-          <Tuile label="Demandes reçues" valeur={entier(maintenant.demandes)} note={ecart(avant?.demandes, maintenant.demandes, entier)} />
-          <Tuile label="Commandes" valeur={entier(maintenant.commandes)} note={ecart(avant?.commandes, maintenant.commandes, entier)} />
-          <Tuile label="Montant commandé" valeur={fmtPrice(maintenant.montant)} note={ecart(avant?.montant, maintenant.montant, fmtPrice)} />
+          <Tuile label="Demandes reçues" valeur={entier(maintenant.demandes)} ecart={<Ecart valeur={ecarts.demandes} />} note={ecart(avant?.demandes, maintenant.demandes, entier)} />
+          <Tuile label="Commandes" valeur={entier(maintenant.commandes)} ecart={<Ecart valeur={ecarts.commandes} />} note={ecart(avant?.commandes, maintenant.commandes, entier)} />
+          <Tuile label="Montant commandé" valeur={fmtPrice(maintenant.montant)} ecart={<Ecart valeur={ecarts.montant} format={fmtPrice} />} note={ecart(avant?.montant, maintenant.montant, fmtPrice)} />
           <Tuile
             label="Demandes devenues commandes"
             valeur={maintenant.taux === null ? '—' : `${maintenant.taux} %`}
@@ -153,38 +166,43 @@ export default function AdminStats() {
             <Colonnes points={montants} unite={fmtPrice} />
           </CarteGraphique>
           <CarteGraphique titre="Demandes par service" lignes={parService} unite="Demandes">
-            <Barres parts={parService} />
+            <Barres parts={parService} contexte={contexte} />
           </CarteGraphique>
           <CarteGraphique titre="Où en sont ces demandes" lignes={parEtape} unite="Demandes">
-            <Barres parts={parEtape} />
+            <Barres parts={parEtape} contexte={contexte} />
           </CarteGraphique>
           <CarteGraphique titre="Demandes par ville" lignes={parVille} unite="Demandes">
-            <Barres parts={parVille} />
+            <Barres parts={parVille} contexte={contexte} />
           </CarteGraphique>
           <CarteGraphique titre="Engins les plus demandés" lignes={parEngin} unite="Demandes" vide="Aucun engin précis demandé sur cette période.">
-            <Barres parts={parEngin} />
+            <Barres parts={parEngin} contexte={contexte} />
           </CarteGraphique>
         </div>
       </div>
 
+      <StatutsEnDirect />
+
       <h2 className="mb-4 mt-10 text-lg font-bold text-acier-900">La plateforme aujourd’hui</h2>
       <div className="grid gap-5 lg:grid-cols-2">
         <CarteGraphique titre="Engins par catégorie" lignes={parc} unite="Engins" vide="Aucun engin enregistré.">
-          <Barres parts={parc} />
+          <Barres parts={parc} contexte={String(loading)} />
         </CarteGraphique>
         <CarteGraphique titre="Comptes par profil" lignes={profils} unite="Comptes" vide="Aucun compte.">
-          <Barres parts={profils} />
+          <Barres parts={profils} contexte={String(loading)} />
         </CarteGraphique>
       </div>
     </div>
   )
 }
 
-function Tuile({ label, valeur, note }: { label: string; valeur: string; note: string }) {
+function Tuile({ label, valeur, note, ecart }: { label: string; valeur: string; note: string; ecart?: ReactNode }) {
   return (
     <Card className="p-4">
       <p className="text-sm text-slate-600">{label}</p>
-      <p className="mt-1 break-words text-xl font-bold text-acier-900 sm:text-2xl">{valeur}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <p className="min-w-0 break-words text-xl font-bold text-acier-900 sm:text-2xl">{valeur}</p>
+        {ecart}
+      </div>
       <p className="mt-1 text-xs text-slate-500">{note}</p>
     </Card>
   )
