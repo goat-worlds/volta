@@ -1,5 +1,6 @@
+import { saveFile } from '../../native/saveFile'
 import { useState } from 'react'
-import { Building2, Download, ShieldCheck, ShieldOff } from 'lucide-react'
+import { Building2, Download, ShieldCheck } from 'lucide-react'
 import { useLiveResource } from '../../store/useLiveResource'
 import { apiPost } from '../../store/api'
 import { Card, EmptyState, PageTitle, StatCard } from '../../components/ui'
@@ -8,7 +9,7 @@ import { apiDownload } from '../../store/api'
 import type { User } from '../../store/types'
 
 /**
- * Les dossiers des clients entreprises.
+ * Les dossiers des entreprises clientes et des fournisseurs.
  *
  * <h2>Pourquoi un écran à part</h2>
  *
@@ -37,28 +38,11 @@ export default function AdminCompanies() {
   const aSigner = toutes.filter((u) => !u.contractAcceptedAt)
   const actives = toutes.filter((u) => u.contractValidatedAt)
 
-  const agir = async (u: User, chemin: 'validate' | 'revoke', message: string) => {
-    if (chemin === 'revoke') {
-      const motif = window.prompt(
-        `Retirer l’accès de ${u.company || u.name} ?\n\nMotif (lu par l’équipe, pas par le client).`,
-      )
-      if (motif === null) return
-      setBusy(u.id)
-      try {
-        await apiPost(`/admin/companies/${u.id}/revoke`, { motif: motif.trim() })
-        toast.info(message, u.company || u.name)
-        await reload()
-      } catch (e) {
-        toast.fromError(e)
-      } finally {
-        setBusy(null)
-      }
-      return
-    }
+  const valider = async (u: User) => {
     setBusy(u.id)
     try {
       await apiPost(`/admin/companies/${u.id}/validate`)
-      toast.success(message, u.company || u.name)
+      toast.success('Dossier validé', u.company || u.name)
       await reload()
     } catch (e) {
       toast.fromError(e)
@@ -72,12 +56,7 @@ export default function AdminCompanies() {
     setBusy(u.id)
     try {
       const { blob, filename } = await apiDownload(`/admin/companies/${u.id}/piece-gerant`)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = filename ?? 'piece-gerant'
-      a.click()
-      URL.revokeObjectURL(url)
+      await saveFile(blob, filename ?? 'piece-gerant')
     } catch (e) {
       toast.fromError(e)
     } finally {
@@ -88,7 +67,7 @@ export default function AdminCompanies() {
   return (
     <div className="space-y-6">
       <PageTitle
-        title="Clients entreprises"
+        title="Entreprises et fournisseurs"
         subtitle="Vérifiez les pièces, puis ouvrez les fonctions opérationnelles."
       />
 
@@ -106,8 +85,8 @@ export default function AdminCompanies() {
       {toutes.length === 0 ? (
         <EmptyState
           icon={Building2}
-          title="Aucun client entreprise"
-          subtitle="Les entreprises qui s’inscrivent apparaîtront ici, dossier à vérifier."
+          title="Aucun dossier"
+          subtitle="Les entreprises et les fournisseurs qui s’inscrivent apparaîtront ici, dossier à vérifier."
         />
       ) : (
         <div className="space-y-8">
@@ -126,7 +105,7 @@ export default function AdminCompanies() {
                 <button
                   type="button"
                   disabled={busy === u.id}
-                  onClick={() => void agir(u, 'validate', 'Compte entreprise activé')}
+                  onClick={() => void valider(u)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600 disabled:opacity-50"
                 >
                   <ShieldCheck size={14} aria-hidden />
@@ -139,22 +118,16 @@ export default function AdminCompanies() {
           <Section titre="En attente de signature" rows={aSigner}>
             {() => (
               <span className="text-xs text-papier-600">
-                Le contrat n’a pas encore été signé par l’entreprise.
+                Le contrat n’a pas encore été signé.
               </span>
             )}
           </Section>
 
           <Section titre="Comptes actifs" rows={actives}>
             {(u) => (
-              <button
-                type="button"
-                disabled={busy === u.id}
-                onClick={() => void agir(u, 'revoke', 'Accès retiré')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-papier-200 px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-red-300 hover:text-red-700 disabled:opacity-50"
-              >
-                <ShieldOff size={14} aria-hidden />
-                Retirer l’accès
-              </button>
+              <span className="text-xs text-papier-600">
+                {u.suspendedAt ? 'Suspendu' : 'Actif'} · se gère dans Utilisateurs
+              </span>
             )}
           </Section>
         </div>
@@ -183,7 +156,7 @@ function Section({
             <div className="min-w-0">
               <div className="font-semibold text-acier-900">{u.company || u.name}</div>
               <div className="mt-0.5 text-xs text-slate-500">
-                {u.name} · {u.email} · {u.phone}
+                {u.role === 'SUPPLIER' ? 'Fournisseur' : 'Client'} · {u.name} · {u.email} · {u.phone}
               </div>
               {/* Les trois pièces côte à côte : c'est sur elles que porte la
                   décision, et les chercher dans une fiche à part ferait valider

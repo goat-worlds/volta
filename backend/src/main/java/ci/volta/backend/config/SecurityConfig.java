@@ -121,6 +121,8 @@ public class SecurityConfig {
                 // --- Comptes ---
                 // Créer un compte ou changer un rôle relève de l'administration.
                 .requestMatchers(HttpMethod.POST, "/api/users").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/users/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/market/listings/*").hasAnyRole("SUPPLIER", "ADMIN")
                 // La consultation reste ouverte aux utilisateurs identifiés :
                 // l'application a besoin de l'annuaire — le technicien doit
                 // nommer le propriétaire de l'engin qu'il inspecte, le client le
@@ -292,7 +294,11 @@ public class SecurityConfig {
 
         // Les origines sont désormais énumérées : avec "*" et allowCredentials,
         // n'importe quel site pouvait appeler l'API avec les droits du visiteur.
-        configuration.setAllowedOrigins(List.of(allowedOrigins.split(",")));
+        java.util.List<String> origines = new java.util.ArrayList<>(List.of(allowedOrigins.split(",")));
+        // L'application Android et iOS (Capacitor) sert ses écrans depuis ces
+        // deux origines fixes, internes au téléphone.
+        origines.addAll(List.of("https://localhost", "capacitor://localhost"));
+        configuration.setAllowedOrigins(origines);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
@@ -300,6 +306,8 @@ public class SecurityConfig {
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
+        // Les pièces protégées se lisent avec la session, donc hors de <img>.
+        source.registerCorsConfiguration("/uploads/**", configuration);
         return source;
     }
 }

@@ -23,7 +23,7 @@ export default function AdminInspections() {
   const [busy, setBusy] = useState<string | null>(null)
   const toast = useToast()
 
-  const technicalTeams = users.filter((u) => u.role === 'TECHNICAL')
+  const technicalTeams = users.filter((u) => u.role === 'TECHNICAL' && !u.suspendedAt)
   const awaiting = equipment.filter((e) => e.status === 'SUBMITTED')
   const toDecide = equipment.filter((e) => e.status === 'PENDING_ADMIN_REVIEW')
 
@@ -129,7 +129,7 @@ export default function AdminInspections() {
           <EmptyState title="Aucune inspection" subtitle="Les missions assignées apparaîtront ici." />
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="volta-table w-full text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Mission</th>
@@ -147,11 +147,11 @@ export default function AdminInspections() {
                   const filled = i.checklist.filter((c) => c.result !== null).length
                   return (
                     <tr key={i.id}>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-500">{i.reference}</td>
-                      <td className="px-4 py-3 font-medium text-acier-900">{eq?.name ?? '—'}</td>
-                      <td className="px-4 py-3">{team?.company || team?.name || '—'}</td>
-                      <td className="px-4 py-3 text-slate-600">{i.assignedAt}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Mission" className="px-4 py-3 font-mono text-xs text-slate-500">{i.reference}</td>
+                      <td data-label="Engin" className="px-4 py-3 font-medium text-acier-900">{eq?.name ?? '—'}</td>
+                      <td data-label="Équipe technique" className="px-4 py-3">{team?.company || team?.name || '—'}</td>
+                      <td data-label="Assignée le" className="px-4 py-3 text-slate-600">{i.assignedAt}</td>
+                      <td data-label="Inspection" className="px-4 py-3">
                         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
                           {LABEL[i.status]}
                         </span>
@@ -161,7 +161,7 @@ export default function AdminInspections() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3">{eq && <StatusBadge status={eq.status} />}</td>
+                      <td data-label="Statut engin" className="px-4 py-3">{eq && <StatusBadge status={eq.status} />}</td>
                     </tr>
                   )
                 })}
@@ -207,7 +207,7 @@ export default function AdminInspections() {
                   {/* La décision — niveau, refus, corrections — se prend sur la
                       fiche, où le rapport complet est affiché. */}
                   <Link
-                    to="/admin/equipment"
+                    to={`/admin/equipment?engin=${encodeURIComponent(e.id)}`}
                     className="shrink-0 rounded-lg bg-purple-600 px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-purple-700"
                   >
                     Ouvrir la décision

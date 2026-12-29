@@ -1,8 +1,10 @@
 import VilleInput from '../../components/VilleInput'
 import { useState } from 'react'
-import { Pencil, UserPlus } from 'lucide-react'
+import { Ban, Pencil, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import { useStore, type UserInput } from '../../store/StoreContext'
-import { Card, Modal, PageTitle } from '../../components/ui'
+import { Button, Card, Modal, PageTitle } from '../../components/ui'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import { apiDelete, apiPost, errorMessage } from '../../store/api'
 import { useToast } from '../../components/feedback/Toaster'
 import type { Role, User } from '../../store/types'
 
@@ -31,7 +33,10 @@ const ROLE_LABEL: Record<Role, string> = {
 const EMPTY: UserInput = { name: '', email: '', phone: '', role: 'CLIENT', company: '', city: '', password: '' }
 
 export default function AdminUsers() {
-  const { users, createUser, updateUser } = useStore()
+  const { users, currentUser, createUser, updateUser, reload } = useStore()
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [search, setSearch] = useState('')
+  const [role, setRole] = useState<Role | ''>('')
 
   // `null` ferme la fenêtre ; un objet sans id est une création.
   const [editing, setEditing] = useState<{ id?: string; form: UserInput } | null>(null)
@@ -69,16 +74,51 @@ export default function AdminUsers() {
         showToast('Compte créé.')
       }
       setEditing(null)
-    } catch {
-      setFormError(
-        editing.id
-          ? "La modification a échoué. L'email est peut-être déjà pris."
-          : "La création a échoué. Vérifiez l'email et le mot de passe (6 caractères minimum).",
-      )
+    } catch (err) {
+      setFormError(errorMessage(err))
     } finally {
       setBusy(false)
     }
   }
+
+  /** L'action, puis la liste à jour ; un refus dit sa raison. */
+  const agir = async (action: () => Promise<unknown>, ok: string) => {
+    try {
+      await action()
+      await reload()
+      toast.success(ok)
+    } catch (err) {
+      toast.fromError(err, 'Action refusée')
+      throw err
+    }
+  }
+
+  const suspendre = (u: User) =>
+    setConfirmation({
+      title: `Suspendre ${u.name}`,
+      message:
+        u.role === 'TECHNICAL' || u.role === 'ADMIN'
+          ? 'Ce compte ne pourra plus se connecter. Son historique est conservé et vous pourrez le réactiver.'
+          : 'Ce compte ne pourra plus s’engager sur VOLTA. Son historique est conservé et vous pourrez le réactiver.',
+      confirmLabel: 'Suspendre',
+      reason: { label: 'Motif (transmis au titulaire du compte)' },
+      action: (motif) => agir(() => apiPost(`/admin/companies/${u.id}/revoke`, { motif }), 'Compte suspendu'),
+    })
+
+  const supprimer = (u: User) =>
+    setConfirmation({
+      title: `Supprimer ${u.name}`,
+      message: 'Le compte est effacé définitivement. Un compte qui a déjà un historique ne se supprime pas : suspendez-le.',
+      confirmLabel: 'Supprimer',
+      action: () => agir(() => apiDelete(`/users/${u.id}`), 'Compte supprimé'),
+    })
+
+  const terme = search.trim().toLowerCase()
+  const visibles = users.filter(
+    (u) =>
+      (!role || u.role === role) &&
+      (!terme || [u.name, u.company, u.email, u.phone].some((v) => v?.toLowerCase().includes(terme))),
+  )
 
   const set = (patch: Partial<UserInput>) =>
     setEditing((e) => (e ? { ...e, form: { ...e.form, ...patch } } : e))
@@ -110,8 +150,25 @@ export default function AdminUsers() {
         }
       />
 
+      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem]">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Nom, société, e-mail ou téléphone"
+          aria-label="Rechercher un compte"
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+        />
+        <select value={role} onChange={(e) => setRole(e.target.value as Role | '')} aria-label="Filtrer par rôle" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
+          <option value="">Tous les rôles</option>
+          {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+            <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+          ))}
+        </select>
+      </div>
+
       <Card className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="volta-table w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
               <th className="px-4 py-3">Nom</th>
@@ -124,26 +181,43 @@ export default function AdminUsers() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {users.map((u) => (
+            {visibles.map((u) => (
               <tr key={u.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
-                <td className="px-4 py-3 text-slate-600">{u.company || '—'}</td>
-                <td className="px-4 py-3">
+                <td data-label="Nom" className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
+                <td data-label="Société" className="px-4 py-3 text-slate-600">{u.company || '—'}</td>
+                <td data-label="Rôle" className="px-4 py-3">
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${ROLE_STYLE[u.role] ?? 'bg-slate-100 text-slate-600'}`}>
                     {ROLE_LABEL[u.role] ?? u.role}
                   </span>
+                  {u.suspendedAt && (
+                    <span className="ml-1.5 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">Suspendu</span>
+                  )}
                 </td>
-                <td className="px-4 py-3 text-slate-600">{u.email || '—'}</td>
-                <td className="px-4 py-3 text-slate-600">{u.phone || '—'}</td>
-                <td className="px-4 py-3 text-slate-600">{u.city || '—'}</td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    onClick={() => openEdit(u)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50"
-                  >
-                    <Pencil size={13} />
-                    Modifier
-                  </button>
+                <td data-label="Email" className="px-4 py-3 text-slate-600">{u.email || '—'}</td>
+                <td data-label="Téléphone" className="px-4 py-3 text-slate-600">{u.phone || '—'}</td>
+                <td data-label="Ville" className="px-4 py-3 text-slate-600">{u.city || '—'}</td>
+                <td data-label="" className="px-4 py-3 text-right">
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    <Button size="sm" tone="secondary" onClick={() => openEdit(u)}>
+                      <Pencil size={13} /> Modifier
+                    </Button>
+                    {u.id !== currentUser?.id && (
+                      <>
+                        {u.suspendedAt ? (
+                          <Button size="sm" tone="secondary" onClick={() => void agir(() => apiPost(`/admin/companies/${u.id}/restore`), 'Compte réactivé').catch(() => {})}>
+                            <RotateCcw size={13} /> Réactiver
+                          </Button>
+                        ) : (
+                          <Button size="sm" tone="secondary" onClick={() => suspendre(u)}>
+                            <Ban size={13} /> Suspendre
+                          </Button>
+                        )}
+                        <Button size="sm" tone="ghost" onClick={() => supprimer(u)}>
+                          <Trash2 size={13} /> Supprimer
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -160,13 +234,15 @@ export default function AdminUsers() {
           <div className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={label}>Nom complet</label>
-                <input className={field} value={editing.form.name ?? ''} onChange={(e) => set({ name: e.target.value })} />
+                <label className={label} htmlFor="compte-0">Nom complet</label>
+                <input id="compte-0" className={field} value={editing.form.name ?? ''} onChange={(e) => set({ name: e.target.value })} />
               </div>
               <div>
-                <label className={label}>Rôle</label>
+                <label className={label} htmlFor="compte-1">Rôle</label>
                 <select
+                  id="compte-1"
                   className={field}
+                  disabled={editing.id === currentUser?.id}
                   value={editing.form.role ?? 'CLIENT'}
                   onChange={(e) => set({ role: e.target.value as Role })}
                 >
@@ -180,18 +256,18 @@ export default function AdminUsers() {
             </div>
 
             <div>
-              <label className={label}>Société / structure</label>
-              <input className={field} value={editing.form.company ?? ''} onChange={(e) => set({ company: e.target.value })} />
+              <label className={label} htmlFor="compte-2">Société / structure</label>
+              <input id="compte-2" className={field} value={editing.form.company ?? ''} onChange={(e) => set({ company: e.target.value })} />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={label}>Email</label>
-                <input type="email" className={field} value={editing.form.email ?? ''} onChange={(e) => set({ email: e.target.value })} />
+                <label className={label} htmlFor="compte-3">Email</label>
+                <input id="compte-3" type="email" className={field} value={editing.form.email ?? ''} onChange={(e) => set({ email: e.target.value })} />
               </div>
               <div>
-                <label className={label}>Téléphone</label>
-                <input className={field} value={editing.form.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} />
+                <label className={label} htmlFor="compte-4">Téléphone</label>
+                <input id="compte-4" type="tel" className={field} value={editing.form.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} />
               </div>
             </div>
 
@@ -202,12 +278,14 @@ export default function AdminUsers() {
               </div>
               {!editing.id && (
                 <div>
-                  <label className={label}>Mot de passe initial</label>
+                  <label className={label} htmlFor="compte-5">Mot de passe initial</label>
                   <input
+                    id="compte-5"
+                    autoComplete="new-password"
                     type="password"
-                    minLength={6}
+                    minLength={8}
                     className={field}
-                    placeholder="6 caractères minimum"
+                    placeholder="8 caractères minimum"
                     value={editing.form.password ?? ''}
                     onChange={(e) => set({ password: e.target.value })}
                   />
@@ -235,7 +313,7 @@ export default function AdminUsers() {
           </div>
         )}
       </Modal>
-
+      <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   )
 }

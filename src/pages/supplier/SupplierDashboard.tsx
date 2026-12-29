@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import { attendFournisseur, type AdminRequestView } from '../../services/requests'
+import GuideCards from '../../components/GuideCards'
 import { ArrowRight } from 'lucide-react'
 import { Card, LinkButton, PageTitle, StatCard, StatusBadge, fmtPrice } from '../../components/ui'
 
@@ -28,13 +29,9 @@ export default function SupplierDashboard() {
       <PageTitle
         title={`Bienvenue, ${currentUser?.company || currentUser?.name || ''}`}
         subtitle="Voici un aperçu de votre activité sur VOLTA."
-        actions={
-          <Link to="/supplier/equipment/new" className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-amber-500">
-            + Ajouter un engin à louer
-          </Link>
-        }
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <GuideCards role="SUPPLIER" />
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">
         <StatCard label="Total engins" value={mine.length} />
         <StatCard label="Publiés" value={published} accent="text-emerald-600" />
         <StatCard label="En vérification" value={inVerification} accent="text-amber-600" />
@@ -69,7 +66,7 @@ export default function SupplierDashboard() {
           <div className="divide-y divide-slate-100">
             {mine.length === 0 && (
               <div className="py-4 text-sm text-slate-500">
-                Aucun engin déclaré. Commencez par en ajouter un.
+                Aucun engin déclaré. Ajoutez le premier depuis Mes engins.
               </div>
             )}
             {mine.slice(0, 5).map((e) => (

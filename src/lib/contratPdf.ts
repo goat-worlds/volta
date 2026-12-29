@@ -1,3 +1,4 @@
+import { saveFile } from '../native/saveFile'
 import type { jsPDF as JsPdf } from 'jspdf'
 import { analyserContrat, morceauxEnLigne } from './contratBlocs'
 import { CONTRAT_PREAMBULE, CONTRAT_TEXTE, CONTRAT_TITRE, CONTRAT_VERSION } from './contrat'
@@ -276,7 +277,7 @@ export async function telechargerContratPdf(
   cocontractant?: CocontractantContrat | null,
   societe?: SocieteVolta | null,
 ): Promise<void> {
-  ;(await preparer(cocontractant, societe)).save(CONTRAT_FICHIER_PDF)
+  await saveFile((await preparer(cocontractant, societe)).output('blob'), CONTRAT_FICHIER_PDF)
 }
 
 /** Le même PDF, en mémoire : c'est lui qui part par e-mail. */

@@ -9,7 +9,6 @@ import {
   Heart,
   Inbox,
   LayoutDashboard,
-  Plus,
   ScrollText,
   Search,
   ShoppingCart,
@@ -100,14 +99,13 @@ const TREE: NavSection[] = [
     id: 'resources',
     label: 'Ressources',
     items: [
-      { to: '/supplier/equipment/new', label: 'Ajouter un engin à louer', icon: Plus, roles: ['SUPPLIER'] },
-      { to: '/supplier/equipment', label: 'Mes ressources', icon: Truck, roles: ['SUPPLIER'] },
+      { to: '/supplier/equipment', label: 'Mes engins', icon: Truck, roles: ['SUPPLIER'] },
       { to: '/supplier/anomalies', label: 'Anomalies', icon: AlertOctagon, roles: ['SUPPLIER'] },
 
       { to: '/technical/missions', label: 'Vérifications', icon: ClipboardCheck, roles: ['TECHNICAL'] },
       { to: '/technical/anomalies', label: 'Anomalies', icon: AlertOctagon, roles: ['TECHNICAL'] },
 
-      { to: '/admin/equipment', label: 'Ressources', icon: Truck, roles: ['ADMIN'] },
+      { to: '/admin/equipment', label: 'Engins', icon: Truck, roles: ['ADMIN'] },
       // Vérification porte déjà les rapports et la décision de qualification
       // engin par engin ; « Qualification » en était une seconde vue, et
       // « Anomalies » un suivi que l'administration ne traite pas elle-même.
@@ -129,7 +127,7 @@ const TREE: NavSection[] = [
       // Les dossiers entreprises précèdent l'annuaire : l'annuaire liste,
       // celui-ci tranche, et un dossier non vu est un compte qui reste
       // fermé sans que personne ne sache pourquoi.
-      { to: '/admin/entreprises', label: 'Clients entreprises', icon: Building2, roles: ['ADMIN'] },
+      { to: '/admin/entreprises', label: 'Entreprises et fournisseurs', icon: Building2, roles: ['ADMIN'] },
       { to: '/admin/categories', label: 'Catégories', icon: Boxes, roles: ['ADMIN'] },
       { to: '/admin/users', label: 'Utilisateurs', icon: Users, roles: ['ADMIN'] },
       { to: '/admin/audit', label: 'Journal d’audit', icon: ScrollText, roles: ['ADMIN'] },

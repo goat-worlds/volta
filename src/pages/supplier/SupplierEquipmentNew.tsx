@@ -189,7 +189,7 @@ export default function SupplierEquipmentNew() {
               <label className={label}>Nom de l'engin *</label>
               <input className={input} placeholder="ex : Caterpillar 320" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className={label}>Catégorie *</label>
                 <select className={input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
@@ -224,7 +224,7 @@ export default function SupplierEquipmentNew() {
 
         {step === 2 && (
           <div className="grid gap-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className={label} htmlFor="eq-compteur">Heures compteur *</label>
                 <input id="eq-compteur" type="number" min={0} placeholder="ex : 4 200" required className={input + bord('hours')} value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} />
@@ -444,7 +444,7 @@ export default function SupplierEquipmentNew() {
         {step === 4 && (
           <div className="grid gap-4">
             <h3 className="font-semibold">Revue du dossier</h3>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               <div><span className="text-slate-500">Nom :</span> {form.name}</div>
               <div><span className="text-slate-500">Catégorie :</span> {categories.find((c) => c.id === form.categoryId)?.name}</div>
               <div><span className="text-slate-500">Marque / modèle :</span> {form.brand} {form.model}</div>
@@ -458,9 +458,9 @@ export default function SupplierEquipmentNew() {
               <div><span className="text-slate-500">Documents :</span> {documents.length}</div>
             </div>
             {erreurEnvoi && <p className="text-sm font-medium text-red-600">{erreurEnvoi}</p>}
-            <div className="flex justify-between">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
               <button onClick={() => setStep(3)} className="rounded-lg border border-slate-300 px-5 py-2 text-sm font-semibold hover:bg-slate-50">Retour</button>
-              <div className="flex gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
                 <button
                   disabled={saving}
                   onClick={() => finish(false)}

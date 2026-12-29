@@ -1,3 +1,4 @@
+import { saveFile } from '../../native/saveFile'
 import { useState } from 'react'
 import { FileDown } from 'lucide-react'
 import { apiDownload } from '../../store/api'
@@ -11,12 +12,7 @@ import { useToast } from '../feedback/Toaster'
  */
 export async function downloadOrderForm(requestId: string, reference: string) {
   const { blob, filename } = await apiDownload(`/requests/${requestId}/bon-de-commande`)
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename ?? `VOLTA-bon-de-commande-${reference}.pdf`
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveFile(blob, filename ?? `VOLTA-bon-de-commande-${reference}.pdf`)
 }
 
 export default function OrderFormLink({

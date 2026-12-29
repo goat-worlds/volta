@@ -1,0 +1,70 @@
+# Application mobile VOLTA (Capacitor).
+#
+# Construit l'APK Android d'essai et vérifie que le projet iOS compile. Aucun
+# secret : l'APK est signé avec la clé de débogage, bon pour l'installer sur un
+# téléphone, pas pour le Play Store. La publication demande les comptes et les
+# clés de VOLTA (voir docs/mobile.md).
+name: Application mobile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android/**"
+      - "ios/**"
+      - "package-lock.json"
+      - "capacitor.config.ts"
+      - ".env.mobile"
+      - ".github/workflows/mobile.yml"
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (APK d'essai)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - run: npm ci
+      - run: npx tsc -b && npx vite build --mode mobile && npx cap sync android
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volta-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS (compilation)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b && npx vite build --mode mobile && npx cap sync ios
+      - run: |
+          xcodebuild -project App.xcodeproj -scheme App -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios/App

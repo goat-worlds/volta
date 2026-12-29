@@ -5,17 +5,17 @@ import { Link } from "react-router-dom";
 import { useLiveResource } from "../../store/useLiveResource";
 import { attendVolta, type AdminRequestView } from "../../services/requests";
 import { fmtPrice } from "../../components/ui";
+import GuideCards from "../../components/GuideCards";
 
 export default function AdminDashboard() {
   // Le contrôle d'accès est porté par RequireRole autour de tout l'espace :
   // le refaire ici afficherait un second message, et seulement sur cette page.
-  const { equipment, users, unreadNotifications } = useStore();
+  const { equipment, users } = useStore();
   // Ce qui attend VOLTA, tenu à jour à chaque synchronisation : le compte
   // monte à chaque nouvelle commande et descend dès qu'elle est traitée.
   const { data: demandes } = useLiveResource<AdminRequestView[]>("/admin/requests");
   const aTraiter = (demandes ?? []).filter(attendVolta);
   const commandesATraiter = aTraiter.filter((r) => r.pricing);
-  const nonLues = unreadNotifications.length;
 
   const publishedCount = equipment.filter(
     (e) => e.status === "PUBLISHED",
@@ -36,21 +36,15 @@ export default function AdminDashboard() {
 
   return (
     <div>
+      <GuideCards role="ADMIN" />
       {/* À traiter, en premier : ce qui attend une décision de VOLTA. */}
       <section className="mb-8 rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-acier-900">À traiter</h2>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <Link to="/admin/demandes" className="rounded-full bg-btp-50 px-3 py-1 font-semibold text-btp-700 ring-1 ring-btp-200">
-              {commandesATraiter.length} commande{commandesATraiter.length > 1 ? "s" : ""} à traiter
-            </Link>
-            <Link to="/admin/demandes" className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
-              {aTraiter.length - commandesATraiter.length} demande{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""} nouvelle{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""}
-            </Link>
-            <Link to="/admin/notifications" className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
-              {nonLues} notification{nonLues > 1 ? "s" : ""} non lue{nonLues > 1 ? "s" : ""}
-            </Link>
-          </div>
+          <p className="text-sm font-semibold text-slate-600">
+            {commandesATraiter.length} commande{commandesATraiter.length > 1 ? "s" : ""} ·{" "}
+            {aTraiter.length - commandesATraiter.length} nouvelle{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""} demande{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""}
+          </p>
         </div>
         {aTraiter.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">Rien en attente. Tout est traité.</p>
@@ -78,7 +72,7 @@ export default function AdminDashboard() {
         )}
       </section>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         {/* Les quatre tuiles portaient « icon={null} » : une pastille colorée
             vide à droite de chaque chiffre. Elles reprennent les icônes du
             métier et la teinte de l'espace. */}
@@ -111,7 +105,7 @@ export default function AdminDashboard() {
 
         {pendingEquipment.length > 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <table className="w-full">
+            <table className="volta-table w-full">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">
@@ -131,14 +125,14 @@ export default function AdminDashboard() {
               <tbody className="divide-y divide-slate-200">
                 {pendingEquipment.map((e) => (
                   <tr key={e.id} className="hover:bg-slate-50 transition">
-                    <td className="px-6 py-4">
+                    <td data-label="Engin" className="px-6 py-4">
                       <div className="font-medium text-slate-900">{e.name}</div>
-                      <div className="text-xs text-slate-500">{e.id}</div>
+                      <div className="text-xs text-slate-500">{e.reference}</div>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">
-                      {e.supplierId}
+                    <td data-label="Fournisseur" className="px-6 py-4 text-sm text-slate-600">
+                      {users.find((u) => u.id === e.supplierId)?.company || users.find((u) => u.id === e.supplierId)?.name || "—"}
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-label="Statut" className="px-6 py-4">
                       <span
                         className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
                           e.status === "SUBMITTED"
@@ -148,16 +142,16 @@ export default function AdminDashboard() {
                       >
                         {e.status === "SUBMITTED"
                           ? "Soumis"
-                          : "Inspection en cours"}
+                          : "À inspecter"}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-label="Action" className="px-6 py-4">
                       <div className="flex gap-2">
                         <Link
-                          to={`/admin/equipment`}
-                          className="text-sm font-medium text-yellow-600 hover:text-yellow-700"
+                          to={`/admin/equipment?engin=${encodeURIComponent(e.id)}`}
+                          className="text-sm font-semibold text-indigo-700 hover:underline"
                         >
-                          Vérifier
+                          Ouvrir
                         </Link>
                       </div>
                     </td>
@@ -169,7 +163,7 @@ export default function AdminDashboard() {
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
             <CheckCircle className="mx-auto h-12 w-12 text-green-600" />
-            <p className="mt-3 font-medium text-slate-900">Tout est à jour!</p>
+            <p className="mt-3 font-medium text-slate-900">Tout est à jour</p>
             <p className="mt-1 text-sm text-slate-600">
               Aucun équipement en attente de vérification.
             </p>
@@ -197,7 +191,7 @@ export default function AdminDashboard() {
 
         <div className="rounded-xl border border-slate-200 bg-white p-6">
           <h3 className="font-bold text-slate-900">
-            Statistiques d'utilisation
+            Part du parc en ligne
           </h3>
           <div className="mt-4 space-y-4">
             <div className="flex items-center justify-between">
@@ -213,7 +207,7 @@ export default function AdminDashboard() {
             </div>
             <div className="h-2 rounded-full bg-slate-200">
               <div
-                className="h-full rounded-full bg-yellow-400 transition"
+                className="h-full rounded-full bg-indigo-500 transition"
                 style={{
                   width: `${totalEquipment > 0 ? (publishedCount / totalEquipment) * 100 : 0}%`,
                 }}

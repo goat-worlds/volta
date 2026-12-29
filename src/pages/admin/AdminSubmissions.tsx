@@ -206,7 +206,7 @@ export default function AdminSubmissions() {
         />
       ) : (
         <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="volta-table w-full text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Référence</th>
@@ -221,20 +221,20 @@ export default function AdminSubmissions() {
             <tbody className="divide-y divide-slate-100">
               {visible.map((r) => (
                 <tr key={r.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-acier-800">
+                  <td data-label="Référence" className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-acier-800">
                     {r.reference}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Nature" className="px-4 py-3">
                     <div className="font-medium text-acier-900">{KIND_LABELS[r.kind] ?? r.kind}</div>
                     <div className="text-xs text-slate-400">{intentLabel(r)}</div>
                   </td>
-                  <td className="max-w-[16rem] px-4 py-3 text-slate-700">{r.subject}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Objet" className="max-w-[16rem] px-4 py-3 text-slate-700">{r.subject}</td>
+                  <td data-label="Contact" className="px-4 py-3">
                     <div>{r.contact.name}</div>
                     <div className="whitespace-nowrap text-xs text-slate-400">{r.contact.phone}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs">{PRIORITY_LABELS[r.priority]}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Priorité" className="px-4 py-3 text-xs">{PRIORITY_LABELS[r.priority]}</td>
+                  <td data-label="Avancement" className="px-4 py-3">
                     <RequestTimeline status={r.status} compact parcours={parcoursPour(r.intent)} />
                     {r.offerAmount != null && (
                       <div className="mt-1 text-xs font-bold text-btp-700">{fmtPrice(r.offerAmount)}</div>
@@ -245,7 +245,7 @@ export default function AdminSubmissions() {
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Action" className="px-4 py-3 text-right">
                     <div className="flex flex-wrap justify-end gap-1.5">
                       <OrderFormLink requestId={r.id} reference={r.reference} orderedAt={r.orderedAt} />
                       <ContractLink contract={contracts.get(r.id)} />

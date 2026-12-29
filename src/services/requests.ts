@@ -12,6 +12,7 @@
  * référence et le secret de suivi reçus à l'instant du dépôt (`trackingCode`),
  * jamais autrement — les revoir suppose de les avoir notés.
  */
+import { saveFile } from '../native/saveFile'
 import { flowIndex, type Contact, type IntentId, type Priority, type RequestKind, type RequestStatus } from '../types/domain'
 import { apiDownload, apiGet, apiPost } from '../store/api'
 import { trackLead } from '../lib/analytics'
@@ -403,15 +404,5 @@ export const advanceRequest = (id: string, status: RequestStatus, notes?: string
 /** Télécharge une pièce jointe (protégée par la session admin) et déclenche son enregistrement. */
 export async function downloadAttachment(requestId: string, attachmentId: string, fallbackName: string) {
   const { blob, filename } = await apiDownload(`/admin/requests/${requestId}/attachments/${attachmentId}`)
-  const url = URL.createObjectURL(blob)
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename ?? fallbackName
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+  await saveFile(blob, filename ?? fallbackName)
 }

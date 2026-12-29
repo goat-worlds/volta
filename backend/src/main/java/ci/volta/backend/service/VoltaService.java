@@ -235,7 +235,9 @@ public class VoltaService {
      * l'API reste le même pour tous.
      */
     public record UserView(String id, String name, String role, String company,
-                           String city, String email, String phone) {
+                           String city, String email, String phone,
+                           /* Suspension : rendue à la seule administration, nulle sinon. */
+                           String suspendedAt) {
     }
 
     /**
@@ -276,11 +278,12 @@ public class VoltaService {
     private static UserView view(UserAccount u, boolean withContact, boolean withIdentity) {
         if (withIdentity) {
             return new UserView(u.id, u.name, u.role, u.company, u.city,
-                    withContact ? u.email : "", withContact ? u.phone : "");
+                    withContact ? u.email : "", withContact ? u.phone : "",
+                    withContact ? u.suspendedAt : null);
         }
         String masque = CurrentUser.ROLE_SUPPLIER.equalsIgnoreCase(u.role)
                 ? MASQUE_FOURNISSEUR : MASQUE_CLIENT;
-        return new UserView(u.id, masque, u.role, masque, "", "", "");
+        return new UserView(u.id, masque, u.role, masque, "", "", "", null);
     }
 
     /**
@@ -347,18 +350,15 @@ public class VoltaService {
         if (userRepository.findByEmailIgnoreCase(input.email()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Un compte existe déjà avec cet email");
         }
-        // Un mot de passe absent produirait un compte auquel personne ne peut se
-        // connecter : mieux vaut refuser que créer une fiche morte.
-        if (input.password() == null || input.password().length() < 6) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Un mot de passe d'au moins 6 caractères est requis");
-        }
+        // La même règle que l'inscription : un compte créé par VOLTA n'a pas à
+        // être plus fragile qu'un compte ouvert en ligne.
+        ci.volta.backend.account.PasswordPolicy.require(input.password(), input.name(), input.email());
 
         UserAccount u = new UserAccount();
         u.id = newId("u");
         u.name = input.name().trim();
         u.email = input.email().trim();
-        u.phone = input.phone() == null ? "" : input.phone().trim();
+        setPhone(u, input.phone());
         u.role = role;
         u.company = input.company() == null ? "" : input.company().trim();
         u.city = input.city() == null ? "" : input.city().trim();
@@ -393,7 +393,7 @@ public class VoltaService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable : " + id));
 
         if (input.name() != null && !input.name().isBlank()) u.name = input.name().trim();
-        if (input.phone() != null) u.phone = input.phone().trim();
+        if (input.phone() != null) setPhone(u, input.phone());
         if (input.company() != null) u.company = input.company().trim();
         if (input.city() != null) u.city = input.city().trim();
 
@@ -414,6 +414,10 @@ public class VoltaService {
             if (!ASSIGNABLE_ROLES.contains(role)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rôle inconnu : " + role);
             }
+            if (!role.equalsIgnoreCase(u.role) && me.id.equals(id)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Vous ne pouvez pas changer votre propre rôle");
+            }
             if (!role.equalsIgnoreCase(u.role)) {
                 audit.record("USER_ROLE_CHANGED", "USER", u.id, u.email, u.role + " vers " + role);
             }
@@ -421,6 +425,24 @@ public class VoltaService {
         }
 
         return view(userRepository.save(u), true, true);
+    }
+
+    /**
+     * Pose le numéro et sa clé de connexion.
+     *
+     * La clé n'était tenue qu'à l'inscription : un compte créé ou corrigé par
+     * l'administration ne pouvait pas se connecter avec son numéro.
+     */
+    private void setPhone(UserAccount u, String phone) {
+        String saisi = phone == null ? "" : phone.trim();
+        String cle = ci.volta.backend.domain.PhoneKey.of(saisi);
+        if (cle != null) {
+            userRepository.findByPhoneKey(cle).filter(autre -> !autre.id.equals(u.id)).ifPresent(autre -> {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce numéro est déjà utilisé");
+            });
+        }
+        u.phone = saisi;
+        u.phoneKey = cle;
     }
 
     /** Identifiants des engins du fournisseur connecté. */
@@ -836,6 +858,60 @@ public class VoltaService {
         }
     }
 
+    /** Statuts où la fiche est entre les mains de son fournisseur. */
+    private static final Set<String> MODIFIABLE_PAR_FOURNISSEUR = Set.of(
+            EquipmentWorkflow.DRAFT, EquipmentWorkflow.CORRECTIONS_REQUESTED, EquipmentWorkflow.REJECTED);
+
+    /**
+     * Corrige la fiche d'un engin.
+     *
+     * VOLTA pouvait demander des corrections que personne ne pouvait faire : il
+     * n'existait aucun moyen de modifier une fiche, seulement de la resoumettre
+     * à l'identique. Le fournisseur corrige tant que le dossier est chez lui ;
+     * l'administration corrige à tout moment. Statut, niveau, référence et
+     * propriétaire ne passent jamais par ici.
+     */
+    public Equipment updateEquipment(String id, Equipment in) {
+        Equipment eq = getEquipment(id);
+        currentUser.requireOwnership(eq.supplierId, "cet équipement");
+        if (!currentUser.isAdmin() && !MODIFIABLE_PAR_FOURNISSEUR.contains(eq.status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cet engin est en cours de traitement chez VOLTA : il ne se modifie plus à cette étape");
+        }
+        checkRequiredFields(in);
+        if (eq.priceFloor != null && eq.priceFloor > in.pricePerDay) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le prix affiché ne peut pas être inférieur au prix minimum enregistré");
+        }
+        eq.name = in.name.trim();
+        eq.categoryId = in.categoryId;
+        eq.brand = in.brand;
+        eq.model = in.model;
+        eq.year = in.year;
+        eq.hours = in.hours;
+        eq.location = in.location.trim();
+        eq.pricePerDay = in.pricePerDay;
+        eq.available = in.available;
+        eq.withOperator = in.withOperator;
+        eq.description = in.description;
+        eq.declaredCondition = in.declaredCondition;
+        eq.power = in.power;
+        eq.operatingWeight = in.operatingWeight;
+        eq.bucketCapacity = in.bucketCapacity;
+        eq.dimensions = in.dimensions;
+        eq.otherSpecs = in.otherSpecs;
+        if (in.photos != null) eq.photos = in.photos;
+        if (in.documents != null) eq.documents = in.documents;
+        // Un engin refusé repart en brouillon : c'est la seule suite permise.
+        if (EquipmentWorkflow.REJECTED.equals(eq.status) && !currentUser.isAdmin()) {
+            EquipmentWorkflow.checkTransition(eq.status, EquipmentWorkflow.DRAFT);
+            eq.status = EquipmentWorkflow.DRAFT;
+        }
+        eq = equipmentRepository.save(eq);
+        audit.record("EQUIPMENT_UPDATED", "EQUIPMENT", eq.id, eq.reference, eq.name);
+        return eq;
+    }
+
     /** Soumet un équipement à validation. Réservé à son propriétaire. */
     public Equipment submitEquipment(String equipmentId) {
         Equipment eq = getEquipment(equipmentId);
@@ -882,6 +958,9 @@ public class VoltaService {
         if (!CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(inspector.role)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Une inspection ne peut être assignée qu'à un membre de l'équipe technique");
+        }
+        if (inspector.suspendedAt != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce technicien est suspendu");
         }
 
         Inspection inspection = new Inspection();

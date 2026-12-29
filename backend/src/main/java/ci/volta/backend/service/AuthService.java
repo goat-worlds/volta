@@ -401,6 +401,7 @@ public class AuthService {
         UserAccount user = userRepository.findById(userId).orElseThrow(() ->
                 new ci.volta.backend.account.AuthRefusal(HttpStatus.GONE, "RESET_EXPIRED",
                         "Cette demande a expiré. Recommencez depuis « Mot de passe oublié »."));
+        refuseSuspendedStaff(user);
         ci.volta.backend.account.PasswordPolicy.require(newPassword, user.name, user.email);
         accountCodes.consumeResetToken(resetToken);
         user.passwordHash = encoder.encode(newPassword);
@@ -423,6 +424,70 @@ public class AuthService {
         throttle.succes(user.email == null ? "" : user.email.trim());
         if (user.phoneKey != null) throttle.succes(user.phoneKey);
         return new AuthResult(createSession(user.id).token, user);
+    }
+
+    /**
+     * Le titulaire connecté change son propre mot de passe.
+     *
+     * Le mot de passe actuel est redemandé : un onglet resté ouvert ne suffit
+     * pas à prendre le compte. Les autres appareils sont déconnectés et une
+     * session neuve est rendue à celui-ci. Un refus répond 400 et non 401 :
+     * l'application lit 401 comme « session expirée ».
+     */
+    @Transactional(noRollbackFor = {ci.volta.backend.account.AuthRefusal.class, ResponseStatusException.class})
+    public AuthResult changePassword(String userId, String current, String next, String userAgent) {
+        UserAccount user = userRepository.findById(userId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session invalide"));
+        String cle = "changement:" + user.id;
+        if (throttle.bloque(cle)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Trop d'essais. Réessayez dans quelques minutes.");
+        }
+        if (user.passwordHash == null || !encoder.matches(current == null ? "" : current, user.passwordHash)) {
+            throttle.echec(cle);
+            throw new ci.volta.backend.account.AuthRefusal(HttpStatus.BAD_REQUEST, "WRONG_PASSWORD",
+                    "Le mot de passe actuel est incorrect.");
+        }
+        ci.volta.backend.account.PasswordPolicy.require(next, user.name, user.email);
+        if (encoder.matches(next, user.passwordHash)) {
+            throw new ci.volta.backend.account.AuthRefusal(HttpStatus.BAD_REQUEST, "SAME_PASSWORD",
+                    "Choisissez un mot de passe différent de l'actuel.");
+        }
+        throttle.succes(cle);
+        user.passwordHash = encoder.encode(next);
+        user = userRepository.save(user);
+        int coupees = closeSessions(user.id);
+        audit.record("PASSWORD_CHANGED", "USER", user.id, user.role, "sessions fermées : " + coupees);
+        if (user.email != null && user.email.contains("@")) {
+            ci.volta.backend.messaging.EmailLayout.Content c = ci.volta.backend.account.AccountEmails.passwordChanged(
+                    user, accountCodes.now(), ci.volta.backend.account.AccountEmails.device(userAgent));
+            brevo.send(new ci.volta.backend.messaging.BrevoService.Email("account.password.changed",
+                    java.util.List.of(new ci.volta.backend.messaging.BrevoService.Recipient(user.email, user.name)),
+                    "VOLTA | Votre mot de passe a été modifié", c.html(), c.text(), java.util.List.of()));
+        }
+        return new AuthResult(createSession(user.id).token, user);
+    }
+
+    /** Ferme toutes les sessions d'un compte ; rend leur nombre. */
+    public int closeSessions(String userId) {
+        java.util.List<SessionToken> ouvertes = sessionRepository.findByUserId(userId);
+        sessionRepository.deleteAll(ouvertes);
+        return ouvertes.size();
+    }
+
+    /**
+     * Un compte interne suspendu n'entre plus.
+     *
+     * Client et fournisseur suspendus gardent la lecture de leurs dossiers (le
+     * service refuse leurs engagements) ; un technicien ou un administrateur
+     * n'a rien à lire une fois écarté.
+     */
+    private static void refuseSuspendedStaff(UserAccount user) {
+        boolean interne = "TECHNICAL".equalsIgnoreCase(user.role) || "ADMIN".equalsIgnoreCase(user.role);
+        if (interne && user.suspendedAt != null) {
+            throw new ci.volta.backend.account.AuthRefusal(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "Votre compte est suspendu. Contactez VOLTA.");
+        }
     }
 
     /**
@@ -504,6 +569,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiant ou mot de passe incorrect");
         }
         throttle.succes(cleThrottle);
+        refuseSuspendedStaff(user);
         // Le mot de passe est bon : on peut dire, à son seul titulaire, que
         // l'adresse reste à confirmer — et lui proposer le code.
         if (user.emailVerifiedAt == null) {

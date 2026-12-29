@@ -115,6 +115,12 @@ public class OpportunityService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Une opportunité close ne se modifie plus");
         }
         if (in.title() != null && !in.title().isBlank()) o.title = in.title().trim();
+        if (in.clientId() != null) {
+            if (!in.clientId().isBlank() && users.findById(in.clientId()).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client introuvable : " + in.clientId());
+            }
+            o.clientId = in.clientId().isBlank() ? null : in.clientId();
+        }
         if (in.prospectName() != null) o.prospectName = in.prospectName().trim();
         if (in.prospectCompany() != null) o.prospectCompany = in.prospectCompany().trim();
         if (in.prospectContact() != null) o.prospectContact = in.prospectContact().trim();

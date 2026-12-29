@@ -1,3 +1,4 @@
+import { saveFile } from '../../native/saveFile'
 import { useEffect, useState } from 'react'
 import { FileDown } from 'lucide-react'
 import { apiDownload, apiGet } from '../../store/api'
@@ -48,12 +49,7 @@ export function useContracts(scope: 'me' | 'admin', refresh: unknown = null) {
 
 export async function downloadContract(c: BookingContract) {
   const { blob, filename } = await apiDownload(`/contracts/${c.id}/pdf`)
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename ?? `VOLTA-contrat-${c.sourceReference}.pdf`
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveFile(blob, filename ?? `VOLTA-contrat-${c.sourceReference}.pdf`)
 }
 
 export default function ContractLink({ contract }: { contract: BookingContract | undefined }) {

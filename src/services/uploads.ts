@@ -12,8 +12,8 @@
  * l'écran ajoute à la liste `photos` de l'engin.
  */
 import { ApiError, ApiUnavailableError, describeStatus, getToken } from '../store/api'
+import { API_BASE as BASE, absolutize } from '../native/platform'
 
-const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
 export interface UploadedPhoto {
   url: string
@@ -102,5 +102,5 @@ async function postFile(path: string, file: File): Promise<UploadedPhoto> {
     throw new ApiError(res.status, message ?? describeStatus(res.status), 'POST', path)
   }
 
-  return (await res.json()) as UploadedPhoto
+  return JSON.parse(absolutize(await res.text())) as UploadedPhoto
 }

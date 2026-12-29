@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, X } from 'lucide-react'
+import { isNative } from '../../native/platform'
 
 /**
  * Télécharger l'application.
@@ -50,7 +51,7 @@ function isApple() {
 function lireEtat() {
   const api = voltaInstall()
   const ready = api?.disponible() ?? false
-  const installed = isStandalone() || (!ready && (api?.installee() ?? false))
+  const installed = isNative || isStandalone() || (!ready && (api?.installee() ?? false))
   return { ready, installed }
 }
 

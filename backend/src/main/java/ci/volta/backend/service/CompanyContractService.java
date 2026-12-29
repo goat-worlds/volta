@@ -71,10 +71,14 @@ public class CompanyContractService {
     private final AuditService audit;
     private final ci.volta.backend.repository.NotificationRepository notifications;
 
+    private final ci.volta.backend.repository.SessionRepository sessions;
+
     public CompanyContractService(UserRepository users, CompanyDocumentRepository documents,
                                   EquipmentRepository equipments,
                                   CurrentUser currentUser, AuditService audit,
+                                  ci.volta.backend.repository.SessionRepository sessions,
                                   ci.volta.backend.repository.NotificationRepository notifications) {
+        this.sessions = sessions;
         this.notifications = notifications;
         this.users = users;
         this.documents = documents;
@@ -408,11 +412,11 @@ public class CompanyContractService {
         return me;
     }
 
-    /** Les dossiers entreprises, pour l'administration. */
+    /** Les dossiers à vérifier : entreprises clientes et fournisseurs. */
     @Transactional(readOnly = true)
     public List<UserAccount> listCompanies() {
         currentUser.requireRole(CurrentUser.ROLE_ADMIN);
-        return users.findAll().stream().filter(CompanyContractService::estEntreprise).toList();
+        return users.findAll().stream().filter(CompanyContractService::doitSigner).toList();
     }
 
     /** L'administration a vu les pièces : le compte s'ouvre. */
@@ -422,7 +426,7 @@ public class CompanyContractService {
         UserAccount cible = load(userId);
         if (cible.contractAcceptedAt == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cette entreprise n'a pas encore signé le contrat");
+                    "Ce compte n'a pas encore signé le contrat");
         }
         cible.contractValidatedAt = Instant.now().toString();
         cible.contractValidatedBy = admin.id;
@@ -442,7 +446,10 @@ public class CompanyContractService {
     @Transactional
     public UserAccount revoke(String userId, String motif) {
         UserAccount admin = currentUser.requireRole(CurrentUser.ROLE_ADMIN);
-        UserAccount cible = load(userId);
+        UserAccount cible = loadAny(userId);
+        if (admin.id.equals(cible.id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous ne pouvez pas suspendre votre propre compte");
+        }
         // La signature est conservée : elle a eu lieu, et l'effacer
         // permettrait de resigner pour contourner la suspension.
         cible.suspendedAt = Instant.now().toString();
@@ -450,6 +457,11 @@ public class CompanyContractService {
         cible.contractValidatedAt = null;
         cible.contractValidatedBy = null;
         cible = users.save(cible);
+        // Un technicien ou un administrateur écarté perd l'accès tout de suite,
+        // pas à la fin de sa session.
+        if (CurrentUser.ROLE_TECHNICAL.equalsIgnoreCase(cible.role) || CurrentUser.ROLE_ADMIN.equalsIgnoreCase(cible.role)) {
+            sessions.deleteAll(sessions.findByUserId(cible.id));
+        }
         audit.record("ACCOUNT_SUSPENDED", "USER", cible.id, cible.company,
                 admin.name + " — " + cible.suspendedReason);
         prevenir(cible, "Votre compte a été suspendu par VOLTA"
@@ -461,7 +473,7 @@ public class CompanyContractService {
     @Transactional
     public UserAccount restore(String userId) {
         UserAccount admin = currentUser.requireRole(CurrentUser.ROLE_ADMIN);
-        UserAccount cible = load(userId);
+        UserAccount cible = loadAny(userId);
         cible.suspendedAt = null;
         cible.suspendedReason = null;
         cible = users.save(cible);
@@ -501,6 +513,13 @@ public class CompanyContractService {
     }
 
     public record PieceTelechargee(byte[] bytes, String contentType, String originalName) {
+    }
+
+    /** Suspendre vaut pour tous les rôles ; valider un dossier, non. */
+    private UserAccount loadAny(String userId) {
+        return users.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Compte introuvable : " + userId));
     }
 
     private UserAccount load(String userId) {

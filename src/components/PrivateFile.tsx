@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { FileWarning, Loader2 } from 'lucide-react'
 import { getToken } from '../store/api'
+import { isNative, SERVER_ORIGIN } from '../native/platform'
+import { saveFile } from '../native/saveFile'
 
 /**
  * Les pièces d'inspection, affichées à ceux qui ont le droit de les voir.
@@ -33,7 +35,7 @@ async function chargerPrive(url: string): Promise<Blob> {
 
 /** Vrai pour un fichier que la session doit accompagner. */
 export const estPrive = (url: string) =>
-  url.startsWith('/uploads/inspections/') || url.startsWith('/uploads/documents/')
+  [`${SERVER_ORIGIN}/uploads/inspections/`, `${SERVER_ORIGIN}/uploads/documents/`].some((p) => url.startsWith(p))
 
 function useFichierPrive(url: string): { src: string | null; erreur: boolean } {
   const prive = estPrive(url)
@@ -103,6 +105,15 @@ export function PrivateLink({ href, className = '', children }: { href: string; 
     )
   }
   const ouvrir = async () => {
+    if (isNative) {
+      try {
+        await saveFile(await chargerPrive(href), href.split('/').pop() || 'piece')
+        setErreur(false)
+      } catch {
+        setErreur(true)
+      }
+      return
+    }
     // L'onglet s'ouvre pendant le clic : ouvert après le chargement, il serait
     // pris pour une fenêtre surgissante et bloqué.
     const onglet = window.open('', '_blank')

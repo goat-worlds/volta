@@ -1,10 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Plus, TrendingUp, Trophy, Wallet } from 'lucide-react'
-import { apiPost } from '../../store/api'
+import { Pencil, Plus, Trash2, TrendingUp, Trophy, Wallet } from 'lucide-react'
+import { apiDelete, apiPost, apiPut } from '../../store/api'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
-import { Button, EmptyState, Modal, OpportunityStageBadge, PageTitle, StatCard, fmtPrice } from '../../components/ui'
+import { Button, EmptyState, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
 import { OPPORTUNITY_NEXT, OPPORTUNITY_ORDER, OPPORTUNITY_STAGE } from '../../lib/statuses'
 import type { Opportunity, OpportunityInput, OpportunityStage } from '../../store/types'
 
@@ -30,6 +31,9 @@ export default function AdminCommercial() {
   const { data, loading, error, patch } = useLiveResource<Opportunity[]>('/opportunities')
   const opportunities = useMemo(() => data ?? [], [data])
   const [creating, setCreating] = useState(false)
+  /** L'opportunité en cours de correction ; absente, on en crée une. */
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [form, setForm] = useState<OpportunityInput>(EMPTY)
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -49,10 +53,54 @@ export default function AdminCommercial() {
   const won = opportunities.filter((o) => o.stage === 'WON')
   const pipelineAmount = open.reduce((sum, o) => sum + (o.amount ?? 0), 0)
 
-  const move = async (o: Opportunity, stage: OpportunityStage) => {
+  const ouvrir = (o?: Opportunity) => {
+    setEditingId(o?.id ?? null)
+    setForm(
+      o
+        ? {
+            title: o.title,
+            clientId: o.clientId ?? null,
+            prospectName: o.prospectName ?? '',
+            prospectCompany: o.prospectCompany ?? '',
+            prospectContact: o.prospectContact ?? '',
+            amount: o.amount ?? null,
+            notes: o.notes ?? '',
+          }
+        : EMPTY,
+    )
+    setCreating(true)
+  }
+
+  const perdue = (o: Opportunity) =>
+    setConfirmation({
+      title: `${o.reference} : opportunité perdue`,
+      message: 'Elle sera close. La raison sert à comprendre ce qui a manqué.',
+      confirmLabel: 'Classer perdue',
+      reason: { label: 'Pourquoi est-elle perdue ?', required: true },
+      action: (notes) => move(o, 'LOST', notes),
+    })
+
+  const supprimer = (o: Opportunity) =>
+    setConfirmation({
+      title: `Supprimer ${o.reference}`,
+      message: `« ${o.title} » sera effacée définitivement du pipeline.`,
+      confirmLabel: 'Supprimer',
+      action: async () => {
+        try {
+          await apiDelete(`/opportunities/${o.id}`)
+          patch((current) => (current ?? []).filter((x) => x.id !== o.id))
+          toast.success('Opportunité supprimée')
+        } catch (err) {
+          toast.fromError(err)
+          throw err
+        }
+      },
+    })
+
+  const move = async (o: Opportunity, stage: OpportunityStage, notes?: string) => {
     setBusy(o.id)
     try {
-      const updated = await apiPost<Opportunity>(`/opportunities/${o.id}/stage`, { stage })
+      const updated = await apiPost<Opportunity>(`/opportunities/${o.id}/stage`, { stage, notes })
       patch((current) => (current ?? []).map((x) => (x.id === updated.id ? updated : x)))
       toast.success(
         stage === 'WON' ? 'Opportunité gagnée' : stage === 'LOST' ? 'Opportunité perdue' : 'Étape mise à jour',
@@ -77,6 +125,13 @@ export default function AdminCommercial() {
     }
     setBusy('new')
     try {
+      if (editingId) {
+        const maj = await apiPut<Opportunity>(`/opportunities/${editingId}`, { ...form, clientId: form.clientId ?? '' })
+        patch((current) => (current ?? []).map((x) => (x.id === maj.id ? maj : x)))
+        toast.success('Opportunité mise à jour', maj.reference)
+        setCreating(false)
+        return
+      }
       const created = await apiPost<Opportunity>('/opportunities', {
         ...form,
         clientId: form.clientId || null,
@@ -101,7 +156,7 @@ export default function AdminCommercial() {
         title="Pipeline commercial"
         subtitle="Prospects et clients suivis par l’équipe VOLTA, de la prise de contact à la signature."
         actions={
-          <Button onClick={() => setCreating(true)}>
+          <Button onClick={() => ouvrir()}>
             <Plus size={15} />
             Nouvelle opportunité
           </Button>
@@ -120,21 +175,15 @@ export default function AdminCommercial() {
         <EmptyState
           title="Aucune opportunité"
           subtitle="Créez la première depuis un prospect ou un client existant."
-          action={
-            <Button onClick={() => setCreating(true)}>
-              <Plus size={15} />
-              Nouvelle opportunité
-            </Button>
-          }
         />
       ) : (
         <div className="-mx-4 overflow-x-auto px-4 pb-2 lg:-mx-8 lg:px-8">
-          <div className="flex min-w-max gap-3">
+          <div className="flex min-w-max snap-x gap-3">
             {OPPORTUNITY_ORDER.map((stage) => {
               const items = byStage.get(stage) ?? []
               const style = OPPORTUNITY_STAGE[stage]
               return (
-                <div key={stage} className="w-64 shrink-0">
+                <div key={stage} className="w-[82vw] max-w-72 shrink-0 snap-start sm:w-64">
                   <div className="mb-2 flex items-center justify-between px-1">
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${style.className}`}>
                       {style.label}
@@ -149,7 +198,9 @@ export default function AdminCommercial() {
                         owner={users.find((u) => u.id === o.ownerId)?.name}
                         client={users.find((u) => u.id === o.clientId)?.company}
                         busy={busy === o.id}
-                        onMove={(s) => void move(o, s)}
+                        onMove={(s) => (s === 'LOST' ? perdue(o) : void move(o, s))}
+                        onEdit={() => ouvrir(o)}
+                        onDelete={() => supprimer(o)}
                       />
                     ))}
                   </div>
@@ -160,7 +211,7 @@ export default function AdminCommercial() {
         </div>
       )}
 
-      <Modal open={creating} onClose={() => setCreating(false)} title="Nouvelle opportunité">
+      <Modal open={creating} onClose={() => setCreating(false)} title={editingId ? 'Modifier l’opportunité' : 'Nouvelle opportunité'}>
         <form onSubmit={(e) => void create(e)} className="space-y-3">
           <label className="block text-sm">
             <span className="font-medium text-slate-700">Titre</span>
@@ -216,11 +267,12 @@ export default function AdminCommercial() {
               Annuler
             </Button>
             <Button type="submit" disabled={busy === 'new'}>
-              {busy === 'new' ? 'Création…' : 'Créer'}
+              {busy === 'new' ? 'Enregistrement…' : editingId ? 'Enregistrer' : 'Créer'}
             </Button>
           </div>
         </form>
       </Modal>
+      <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   )
 }
@@ -231,12 +283,16 @@ function OpportunityCard({
   client,
   busy,
   onMove,
+  onEdit,
+  onDelete,
 }: {
   o: Opportunity
   owner?: string
   client?: string
   busy: boolean
   onMove: (stage: OpportunityStage) => void
+  onEdit: () => void
+  onDelete: () => void
 }) {
   const next = OPPORTUNITY_NEXT[o.stage] ?? []
   return (
@@ -248,9 +304,6 @@ function OpportunityCard({
         {owner && <span className="text-slate-400"> · {owner}</span>}
       </div>
       {o.amount != null && <div className="mt-2 text-sm font-semibold text-acier-800">{fmtPrice(o.amount)}</div>}
-      <div className="mt-2">
-        <OpportunityStageBadge stage={o.stage} />
-      </div>
       {next.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1">
           {next.map((s) => (
@@ -271,6 +324,16 @@ function OpportunityCard({
           ))}
         </div>
       )}
+      <div className="mt-2 flex gap-1 border-t border-slate-100 pt-2">
+        {next.length > 0 && (
+          <Button size="sm" tone="ghost" onClick={onEdit}>
+            <Pencil size={12} /> Modifier
+          </Button>
+        )}
+        <Button size="sm" tone="ghost" onClick={onDelete}>
+          <Trash2 size={12} /> Supprimer
+        </Button>
+      </div>
     </div>
   )
 }

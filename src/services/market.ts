@@ -6,7 +6,7 @@
  * et leur suivi vivent en base. La vitrine et la demande d'offre se consultent
  * sans compte ; le reste passe par le jeton de session.
  */
-import { apiGet, apiPost, apiPut } from '../store/api'
+import { apiDelete, apiGet, apiPost, apiPut } from '../store/api'
 import { trackLead } from '../lib/analytics'
 import type {
   ListingInput,
@@ -40,6 +40,8 @@ export const createListing = (input: ListingInput) => apiPost<SaleListing>('/mar
 
 export const updateListing = (id: string, input: Partial<ListingInput>) =>
   apiPut<SaleListing>(`/market/listings/${id}`, input)
+
+export const deleteListing = (id: string) => apiDelete<void>(`/market/listings/${id}`)
 
 export const submitListing = (id: string) => apiPost<SaleListing>(`/market/listings/${id}/submit`)
 

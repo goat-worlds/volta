@@ -40,6 +40,8 @@ export interface User {
   /** Quand VOLTA a validé son dossier — c'est cela qui ouvre les fonctions. */
   contractValidatedAt?: string | null
   contractValidatedBy?: string | null
+  /** Date de suspension ; visible de l'administration. */
+  suspendedAt?: string | null
 }
 
 export interface Category {

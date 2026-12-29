@@ -236,7 +236,8 @@ public class MarketService {
         // vu doit rester ce sur quoi il a demandé une offre. Le vendeur la
         // retire, corrige, et resoumet.
         if (!MarketWorkflow.DRAFT.equals(l.status) && !MarketWorkflow.REJECTED.equals(l.status)
-                && !MarketWorkflow.WITHDRAWN.equals(l.status)) {
+                && !MarketWorkflow.WITHDRAWN.equals(l.status)
+                && !(currentUser.isAdmin() && MarketWorkflow.SUBMITTED.equals(l.status))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Retirez l'annonce avant de la modifier");
         }

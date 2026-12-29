@@ -174,6 +174,17 @@ public class AuthController {
         return new AuthResponse(result.token(), result.user());
     }
 
+    public record ChangePasswordRequest(String currentPassword, String newPassword) {
+    }
+
+    /** Changer son propre mot de passe, quel que soit le rôle. */
+    @PostMapping("/password/change")
+    public AuthResponse changePassword(@RequestBody ChangePasswordRequest body, HttpServletRequest http) {
+        AuthService.AuthResult result = authService.changePassword(currentUser.requireId(),
+                body.currentPassword(), body.newPassword(), http.getHeader("User-Agent"));
+        return new AuthResponse(result.token(), result.user());
+    }
+
     /**
      * Utilisateur de la session en cours.
      *

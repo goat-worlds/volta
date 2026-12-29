@@ -1,20 +1,19 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, Eye, Plus, Send, ShoppingBag, Star, Tag, Undo2 } from 'lucide-react'
-import { useStore } from '../../store/StoreContext'
+import { AlertCircle, Eye, Pencil, Plus, Send, ShoppingBag, Star, Tag, Trash2, Undo2 } from 'lucide-react'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
-import { Button, Card, EmptyState, LiveBadge, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
-import { SelectField, TextAreaField, TextField, CheckboxField, VilleField } from '../../components/requests/fields'
+import { Button, Card, EmptyState, LiveBadge, PageTitle, StatCard, fmtPrice } from '../../components/ui'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import ListingFormModal from '../../components/market/ListingFormModal'
 import { LISTING_CONDITION, LISTING_STATUS, PURCHASE_STAGE } from '../../lib/statuses'
 import {
-  createListing,
+  deleteListing,
   submitListing,
   withdrawListing,
 } from '../../services/market'
-import type { ListingInput, PurchaseRequest, SaleListing } from '../../store/types'
+import type { PurchaseRequest, SaleListing } from '../../store/types'
 import VerrouDossier from '../../components/supplier/VerrouDossier'
-import { DocumentUploader, PhotoUploader } from '../../components/supplier/FileUploaders'
 
 /**
  * Espace fournisseur — Vendre sur Volta Market.
@@ -25,79 +24,18 @@ import { DocumentUploader, PhotoUploader } from '../../components/supplier/FileU
  * l'acheteur : c'est Génie Sélect qui traite.
  */
 
-const EMPTY: ListingInput = {
-  title: '',
-  categoryId: '',
-  brand: '',
-  model: '',
-  year: null,
-  hours: null,
-  location: '',
-  condition: 'OCCASION',
-  askingPrice: 0,
-  negotiable: true,
-  description: '',
-  photos: [],
-  documents: [],
-  equipmentId: null,
-}
-
 export default function SupplierListings() {
-  const { equipment, categories, currentUser } = useStore()
   const toast = useToast()
   const listings = useLiveResource<SaleListing[]>('/market/listings/mine')
   const requests = useLiveResource<PurchaseRequest[]>('/market/requests')
 
-  const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState<ListingInput>(EMPTY)
-  const [saving, setSaving] = useState(false)
+  /** « nouvelle », une annonce à corriger, ou rien. */
+  const [editing, setEditing] = useState<SaleListing | 'nouvelle' | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
   const rows = listings.data ?? []
   const offers = requests.data ?? []
-  const myEquipment = equipment.filter((e) => e.supplierId === currentUser?.id)
-
-  const set = <K extends keyof ListingInput>(key: K, value: ListingInput[K]) =>
-    setForm((f) => ({ ...f, [key]: value }))
-
-  /** Préremplit depuis un engin du parc : le vendeur ne ressaisit pas sa fiche. */
-  const pickEquipment = (id: string) => {
-    const eq = myEquipment.find((e) => e.id === id)
-    if (!eq) {
-      set('equipmentId', null)
-      return
-    }
-    setForm((f) => ({
-      ...f,
-      equipmentId: eq.id,
-      title: eq.name,
-      categoryId: eq.categoryId,
-      brand: eq.brand,
-      model: eq.model,
-      year: eq.year,
-      hours: eq.hours,
-      location: eq.location,
-      description: eq.description,
-      photos: eq.photos,
-      documents: eq.documents,
-      condition: 'OCCASION',
-    }))
-  }
-
-  const create = async () => {
-    setSaving(true)
-    try {
-      const created = await createListing(form)
-      listings.patch((current) => [created, ...(current ?? [])])
-      setCreating(false)
-      setForm(EMPTY)
-      toast.success('Annonce enregistrée', 'Elle est en brouillon : soumettez-la quand elle est prête.')
-    } catch (err) {
-      toast.fromError(err, 'Annonce non enregistrée')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const act = async (id: string, action: (id: string) => Promise<SaleListing>, ok: string) => {
     setBusy(id)
@@ -112,6 +50,23 @@ export default function SupplierListings() {
     }
   }
 
+  const supprimer = (l: SaleListing) =>
+    setConfirmation({
+      title: 'Supprimer l’annonce',
+      message: `« ${l.title} » sera effacée définitivement.`,
+      confirmLabel: 'Supprimer',
+      action: async () => {
+        try {
+          await deleteListing(l.id)
+          listings.patch((c) => (c ?? []).filter((x) => x.id !== l.id))
+          toast.success('Annonce supprimée')
+        } catch (err) {
+          toast.fromError(err, 'Suppression refusée')
+          throw err
+        }
+      },
+    })
+
   const online = rows.filter((l) => l.status === 'PUBLISHED').length
   const openOffers = offers.filter((o) => o.status !== 'CLOSED').length
 
@@ -123,7 +78,7 @@ export default function SupplierListings() {
         title="Vendre sur Volta Market"
         subtitle="Vos annonces sont examinées par l’équipe VOLTA avant publication. Les acheteurs passent par VOLTA."
         actions={
-          <Button onClick={() => setCreating(true)}>
+          <Button onClick={() => setEditing('nouvelle')}>
             <Plus size={16} />
             Nouvelle annonce
           </Button>
@@ -148,12 +103,6 @@ export default function SupplierListings() {
           icon={Tag}
           title="Aucune annonce"
           subtitle="Mettez un engin en vente : l’équipe VOLTA l’examine, le publie et peut le mettre en avant."
-          action={
-            <Button onClick={() => setCreating(true)}>
-              <Plus size={16} />
-              Créer ma première annonce
-            </Button>
-          }
         />
       ) : (
         <div className="space-y-4">
@@ -204,7 +153,7 @@ export default function SupplierListings() {
                       </div>
                     )}
                   </div>
-                  <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
+                  <div className="flex shrink-0 flex-row flex-wrap gap-2 sm:flex-col">
                     {(l.status === 'DRAFT' || l.status === 'WITHDRAWN') && (
                       <Button size="sm" disabled={busy === l.id} onClick={() => act(l.id, submitListing, 'Annonce soumise à l’équipe VOLTA')}>
                         <Send size={14} /> Soumettre
@@ -223,6 +172,16 @@ export default function SupplierListings() {
                         </Button>
                       </>
                     )}
+                    {['DRAFT', 'REJECTED', 'WITHDRAWN'].includes(l.status) && (
+                      <>
+                        <Button size="sm" tone="secondary" onClick={() => setEditing(l)}>
+                          <Pencil size={14} /> Modifier
+                        </Button>
+                        <Button size="sm" tone="ghost" onClick={() => supprimer(l)}>
+                          <Trash2 size={14} /> Supprimer
+                        </Button>
+                      </>
+                    )}
                     {l.status === 'REJECTED' && (
                       <Button size="sm" disabled={busy === l.id} onClick={() => act(l.id, submitListing, 'Annonce resoumise')}>
                         <Send size={14} /> Resoumettre
@@ -236,50 +195,15 @@ export default function SupplierListings() {
         </div>
       )}
 
-      <Modal open={creating} onClose={() => setCreating(false)} title="Nouvelle annonce">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void create()
-          }}
-          className="max-h-[70vh] space-y-4 overflow-y-auto pr-1"
-        >
-          {myEquipment.length > 0 && (
-            <SelectField
-              name="equipmentId"
-              label="Partir d’un engin de mon parc"
-              help="Ses caractéristiques et photos préremplissent l’annonce."
-              placeholder="Saisie libre"
-              value={form.equipmentId ?? ''}
-              onChange={pickEquipment}
-              options={myEquipment.map((e) => ({ value: e.id, label: e.name }))}
-            />
-          )}
-          <TextField name="title" label="Intitulé" required value={form.title} onChange={(v) => set('title', v)} placeholder="Pelle hydraulique Komatsu PC210" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField name="categoryId" label="Catégorie" required value={form.categoryId} onChange={(v) => set('categoryId', v)} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-            <SelectField name="condition" label="État" required value={form.condition} onChange={(v) => set('condition', v as ListingInput['condition'])} options={[{ value: 'OCCASION', label: 'Occasion' }, { value: 'NEUF', label: 'Neuf' }]} />
-            <TextField name="brand" label="Marque" value={form.brand} onChange={(v) => set('brand', v)} />
-            <TextField name="model" label="Modèle" value={form.model} onChange={(v) => set('model', v)} />
-            <TextField name="year" label="Année" type="number" value={form.year?.toString() ?? ''} onChange={(v) => set('year', v ? Number(v) : null)} />
-            <TextField name="hours" label="Heures" type="number" value={form.hours?.toString() ?? ''} onChange={(v) => set('hours', v ? Number(v) : null)} />
-          </div>
-          <VilleField name="location" label="Localisation" required value={form.location} onChange={(v) => set('location', v)} />
-          <TextField name="askingPrice" label="Prix demandé (FCFA)" type="number" required value={form.askingPrice ? String(form.askingPrice) : ''} onChange={(v) => set('askingPrice', Number(v) || 0)} />
-          <CheckboxField name="negotiable" label="Prix négociable" value={form.negotiable ? 'oui' : ''} onChange={(v) => set('negotiable', v === 'oui')} />
-          <TextAreaField name="description" label="Description" value={form.description} onChange={(v) => set('description', v)} help="État, entretien, équipements, ce qui est inclus." />
-          <PhotoUploader value={form.photos} onChange={(v) => set('photos', v)} />
-          <DocumentUploader value={form.documents} onChange={(v) => set('documents', v)} />
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-            <Button type="button" tone="secondary" onClick={() => setCreating(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <ListingFormModal
+        open={editing !== null}
+        listing={editing && editing !== 'nouvelle' ? editing : undefined}
+        onClose={() => setEditing(null)}
+        onSaved={(l) =>
+          listings.patch((c) => ((c ?? []).some((x) => x.id === l.id) ? (c ?? []).map((x) => (x.id === l.id ? l : x)) : [l, ...(c ?? [])]))
+        }
+      />
+      <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   )
 }

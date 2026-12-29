@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronUp, FileText, Plus, Send, Truck } from 'lucide-react'
+import { ChevronDown, ChevronUp, FileText, Pencil, Plus, Send, Trash2, Truck } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
-import { apiPost } from '../../store/api'
+import { apiDelete, apiPost } from '../../store/api'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import EquipmentFormModal from '../../components/equipment/EquipmentFormModal'
 import {
   Card,
   EmptyState,
@@ -14,7 +16,7 @@ import {
 } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import WorkflowTimeline, { SupplierNextAction } from '../../components/WorkflowTimeline'
-import type { EquipmentStatus } from '../../store/types'
+import type { Equipment, EquipmentStatus } from '../../store/types'
 import VerrouDossier from '../../components/supplier/VerrouDossier'
 
 const PROGRESS: Record<EquipmentStatus, number> = {
@@ -36,6 +38,8 @@ export default function SupplierEquipment() {
   const toast = useToast()
   const [openId, setOpenId] = useState<string | null>(null)
   const [sending, setSending] = useState<string | null>(null)
+  const [editing, setEditing] = useState<Equipment | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
 
   // Le parc du compte connecté, et lui seul.
   const mine = equipment.filter((e) => e.supplierId === currentUser?.id)
@@ -53,6 +57,23 @@ export default function SupplierEquipment() {
       setSending(null)
     }
   }
+
+  const supprimer = (e: Equipment) =>
+    setConfirmation({
+      title: `Supprimer ${e.name}`,
+      message: 'Ce brouillon sera effacé définitivement.',
+      confirmLabel: 'Supprimer',
+      action: async () => {
+        try {
+          await apiDelete(`/equipment/${e.id}`)
+          await reload()
+          toast.success('Brouillon supprimé', e.name)
+        } catch (error) {
+          toast.fromError(error, 'Suppression refusée')
+          throw error
+        }
+      },
+    })
 
   const submit = async (id: string, name: string) => {
     setSending(id)
@@ -93,15 +114,6 @@ export default function SupplierEquipment() {
           icon={Truck}
           title="Aucun engin"
           subtitle="Ajoutez votre premier engin : VOLTA le fera vérifier puis le publiera au catalogue."
-          action={
-            <Link
-              to="/supplier/equipment/new"
-              className="inline-flex items-center gap-2 rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600"
-            >
-              <Plus size={16} />
-              Ajouter un engin à louer
-            </Link>
-          }
         />
       ) : (
         <div className="grid gap-4">
@@ -155,6 +167,22 @@ export default function SupplierEquipment() {
                       >
                         <Send size={15} />
                         {sending === e.id ? 'Envoi…' : 'Soumettre'}
+                      </button>
+                    )}
+                    {['DRAFT', 'CORRECTIONS_REQUESTED', 'REJECTED'].includes(e.status) && (
+                      <button
+                        onClick={() => setEditing(e)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-acier-800 transition hover:border-btp-400 hover:text-btp-600"
+                      >
+                        <Pencil size={14} /> {e.status === 'DRAFT' ? 'Modifier' : 'Corriger la fiche'}
+                      </button>
+                    )}
+                    {e.status === 'DRAFT' && (
+                      <button
+                        onClick={() => supprimer(e)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Trash2 size={14} /> Supprimer
                       </button>
                     )}
                     <button
@@ -236,6 +264,13 @@ export default function SupplierEquipment() {
           })}
         </div>
       )}
+      <EquipmentFormModal
+        open={editing !== null}
+        equipment={editing ?? undefined}
+        onClose={() => setEditing(null)}
+        onSaved={(m) => toast.success(m)}
+      />
+      <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   )
 }

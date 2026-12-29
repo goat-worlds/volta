@@ -1,6 +1,11 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Pencil, Plus, Send, Trash2 } from 'lucide-react'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import EquipmentFormModal from '../../components/equipment/EquipmentFormModal'
+import { apiDelete } from '../../store/api'
 import { useStore } from '../../store/StoreContext'
-import { Card, EmptyState, LevelBadge, Modal, PageTitle, StatusBadge, fmtPrice } from '../../components/ui'
+import { Button, Card, EmptyState, LevelBadge, Modal, PageTitle, StatusBadge, fmtPrice } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import InspectionReview from '../../components/Admin/InspectionReview'
 import EquipmentDecision from '../../components/Admin/EquipmentDecision'
@@ -58,28 +63,52 @@ export default function AdminEquipment() {
     categories,
     reports,
     inspections,
-    assignInspection,
+    submitEquipment,
+    reload,
   } = useStore()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Vide au départ : l'équipe retenue est celle affichée par la liste, calculée
-  // plus bas. Un identifiant en dur pointait vers un compte de jeu de test —
-  // absent d'une autre base, le menu affichait alors la première équipe tout en
-  // assignant à une autre.
-  const [teamId, setTeamId] = useState('')
+  // L'engin ouvert vit dans l'adresse : le tableau de bord et la page
+  // Vérification mènent droit à sa fiche.
+  const [params, setParams] = useSearchParams()
+  const selectedId = params.get('engin')
+  const setSelectedId = (id: string | null) => setParams(id ? { engin: id } : {}, { replace: true })
+  const [editing, setEditing] = useState<Equipment | 'nouveau' | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const toast = useToast()
   const [filter, setFilter] = useState('')
 
   const selected: Equipment | undefined = equipment.find((e) => e.id === selectedId)
-  const technicalTeams = users.filter((u) => u.role === 'TECHNICAL')
-  // Ce que le menu montre est ce qui sera assigné, même si l'admin n'y touche pas.
-  const effectiveTeamId = technicalTeams.some((t) => t.id === teamId)
-    ? teamId
-    : (technicalTeams[0]?.id ?? '')
   const report = selected ? reports.find((r) => r.equipmentId === selected.id) : undefined
   const inspection = selected ? inspections.find((i) => i.equipmentId === selected.id) : undefined
   const inspector = inspection ? users.find((u) => u.id === inspection.technicalTeamId) : undefined
 
   const showToast = (m: string) => toast.success(m)
+
+  const supprimer = (e: Equipment) =>
+    setConfirmation({
+      title: `Supprimer ${e.name}`,
+      message: 'La fiche est effacée définitivement. Un engin déjà inspecté, demandé ou publié ne se supprime pas.',
+      confirmLabel: 'Supprimer',
+      action: async () => {
+        try {
+          await apiDelete(`/equipment/${e.id}`)
+          await reload()
+          setSelectedId(null)
+          toast.success('Engin supprimé', e.name)
+        } catch (err) {
+          toast.fromError(err, 'Suppression refusée')
+          throw err
+        }
+      },
+    })
+
+  const soumettre = async (e: Equipment) => {
+    try {
+      await submitEquipment(e.id)
+      toast.success('Engin soumis', 'Il attend maintenant un technicien, dans Vérification.')
+    } catch (err) {
+      toast.fromError(err, 'Soumission refusée')
+    }
+  }
 
   const filtered = filter ? equipment.filter((e) => e.status === filter) : equipment
 
@@ -92,7 +121,7 @@ export default function AdminEquipment() {
    */
   const Tableau = ({ rows }: { rows: Equipment[] }) => (
     <Card className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="volta-table w-full text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
           <tr>
             <th className="px-4 py-3">Engin</th>
@@ -106,7 +135,7 @@ export default function AdminEquipment() {
         <tbody className="divide-y divide-slate-100">
           {rows.map((e) => (
             <tr key={e.id} className="hover:bg-slate-50">
-              <td className="px-4 py-3">
+              <td data-label="Engin" className="px-4 py-3">
                 <div className="flex items-center gap-3">
                   <img
                     loading="lazy"
@@ -122,16 +151,16 @@ export default function AdminEquipment() {
                   </div>
                 </div>
               </td>
-              <td className="px-4 py-3">{users.find((u) => u.id === e.supplierId)?.company}</td>
-              <td className="px-4 py-3">{fmtPrice(e.pricePerDay)}</td>
-              <td className="px-4 py-3">
+              <td data-label="Fournisseur" className="px-4 py-3">{users.find((u) => u.id === e.supplierId)?.company}</td>
+              <td data-label="Prix / heure" className="px-4 py-3">{fmtPrice(e.pricePerDay)}</td>
+              <td data-label="Statut" className="px-4 py-3">
                 <StatusBadge status={e.status} />
               </td>
-              <td className="px-4 py-3">
+              <td data-label="Niveau" className="px-4 py-3">
                 <LevelBadge level={e.level} />
                 {!e.level && <span className="text-xs text-slate-400">—</span>}
               </td>
-              <td className="px-4 py-3">
+              <td data-label="Action" className="px-4 py-3">
                 <button
                   onClick={() => setSelectedId(e.id)}
                   className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
@@ -152,7 +181,8 @@ export default function AdminEquipment() {
         title="Engins"
         subtitle="Tous les engins référencés ou en cours de traitement."
         actions={
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-lg border border-slate-300 p-2 text-sm">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <select aria-label="Filtrer par statut" value={filter} onChange={(e) => setFilter(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white p-2 text-sm">
             <option value="">Tous les statuts</option>
             <option value="SUBMITTED">Soumis</option>
             <option value="PENDING_INSPECTION">À vérifier</option>
@@ -165,6 +195,11 @@ export default function AdminEquipment() {
             <option value="UNPUBLISHED">Dépublié</option>
             <option value="DRAFT">Brouillon</option>
           </select>
+          <Button onClick={() => setEditing('nouveau')}>
+            <Plus size={16} />
+            Nouvel engin
+          </Button>
+          </div>
         }
       />
       {filter ? (
@@ -201,7 +236,7 @@ export default function AdminEquipment() {
         </div>
       )}
 
-      <Modal open={!!selected} onClose={() => setSelectedId(null)} title={selected?.name ?? ''} size="large">
+      <Modal open={!!selected && editing === null && confirmation === null} onClose={() => setSelectedId(null)} title={selected?.name ?? ''} size="large">
         {selected && (
           <div className="grid gap-4">
             <div className="flex gap-2">
@@ -209,7 +244,7 @@ export default function AdminEquipment() {
                 <img loading="lazy" key={i} src={p} alt="" className="h-20 w-28 rounded-lg object-cover" />
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+            <div className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
               <div><span className="text-slate-500">Statut :</span> <StatusBadge status={selected.status} /></div>
               <div><span className="text-slate-500">Niveau :</span> <LevelBadge level={selected.level} />{!selected.level && '—'}</div>
               <div><span className="text-slate-500">Propriétaire :</span> {users.find((u) => u.id === selected.supplierId)?.company}</div>
@@ -229,37 +264,6 @@ export default function AdminEquipment() {
               <DocumentList documents={selected.documents} />
             </div>
 
-            {selected.status === 'SUBMITTED' && (
-              <div className="rounded-lg bg-slate-50 p-4">
-                <div className="mb-2 text-sm font-semibold">Assigner une inspection</div>
-                <select
-                  value={effectiveTeamId}
-                  onChange={(e) => setTeamId(e.target.value)}
-                  className="mb-3 w-full rounded-lg border border-slate-300 p-2 text-sm"
-                >
-                  {technicalTeams.map((t) => (
-                    <option key={t.id} value={t.id}>{t.company || t.name}</option>
-                  ))}
-                </select>
-                <button
-                  disabled={!effectiveTeamId}
-                  onClick={async () => {
-                    const team = technicalTeams.find((t) => t.id === effectiveTeamId)
-                    try {
-                      await assignInspection(selected.id, effectiveTeamId)
-                      setSelectedId(null)
-                      toast.success('Inspection assignée', `Confiée à ${team?.company || team?.name}.`)
-                    } catch (error) {
-                      toast.fromError(error, 'Assignation refusée')
-                    }
-                  }}
-                  className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  {technicalTeams.length === 0 ? 'Aucune équipe technique enregistrée' : 'Assigner une inspection'}
-                </button>
-              </div>
-            )}
-
             {selected.status === 'PENDING_ADMIN_REVIEW' && (
               <div className="rounded-lg bg-slate-50 p-4">
                 <div className="mb-3 text-sm font-semibold">Constats d'inspection</div>
@@ -267,12 +271,31 @@ export default function AdminEquipment() {
               </div>
             )}
 
-            {/* Le même bloc de décision qu'en page Rapports : une seule
-                implémentation, donc un seul comportement à corriger. */}
             <EquipmentDecision equipment={selected} onDone={showToast} />
+
+            <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              {(selected.status === 'DRAFT' || selected.status === 'CORRECTIONS_REQUESTED') && (
+                <Button size="sm" onClick={() => void soumettre(selected)}>
+                  <Send size={14} /> Soumettre à la vérification
+                </Button>
+              )}
+              <Button size="sm" tone="secondary" onClick={() => setEditing(selected)}>
+                <Pencil size={14} /> Modifier la fiche
+              </Button>
+              <Button size="sm" tone="ghost" onClick={() => supprimer(selected)}>
+                <Trash2 size={14} /> Supprimer
+              </Button>
+            </div>
           </div>
         )}
       </Modal>
+      <EquipmentFormModal
+        open={editing !== null}
+        equipment={editing && editing !== 'nouveau' ? editing : undefined}
+        onClose={() => setEditing(null)}
+        onSaved={showToast}
+      />
+      <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   )
 }

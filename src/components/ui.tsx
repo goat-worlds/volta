@@ -167,7 +167,7 @@ export function StatCard({
     <Card className="p-4 transition hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className={`text-2xl font-bold ${accent ?? theme?.text ?? 'text-acier-900'}`}>
+          <div className={`text-xl font-bold break-words sm:text-2xl ${accent ?? theme?.text ?? 'text-acier-900'}`}>
             {value}
           </div>
           <div className="mt-1 text-sm text-slate-500">{label}</div>
@@ -232,8 +232,8 @@ const BUTTON_BASE =
   'focus-visible:ring-2 focus-visible:ring-offset-2'
 
 const BUTTON_SIZE: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-xs',
-  md: 'px-4 py-2.5 text-sm',
+  sm: 'px-3 py-1.5 text-xs pointer-coarse:min-h-10',
+  md: 'px-4 py-2.5 text-sm pointer-coarse:min-h-11',
 }
 
 /** Tons indépendants du rôle : leur sens prime sur la teinte de l'espace. */
@@ -292,8 +292,8 @@ export function LinkButton({
 export function PageTitle({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {actions}
@@ -379,7 +379,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-6"
+      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/40 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:p-6"
       onClick={onClose}
       role="presentation"
     >
@@ -398,7 +398,7 @@ export function Modal({
             <button
               onClick={onClose}
               aria-label="Fermer"
-              className="-mr-1 shrink-0 rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+              className="-mr-2 -mt-1 grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-600"
             >
               <X size={18} />
             </button>

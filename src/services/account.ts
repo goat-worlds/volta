@@ -123,3 +123,7 @@ export function authMessage(err: unknown, fallback = 'Une erreur est survenue. R
       return err.message || fallback
   }
 }
+
+/** Changer son mot de passe en étant connecté : rend la nouvelle session. */
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  apiPost<Session>('/auth/password/change', { currentPassword, newPassword })

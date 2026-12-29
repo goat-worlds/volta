@@ -121,6 +121,11 @@ public class ApiController {
         return service.updateUser(id, body);
     }
 
+    @PutMapping("/equipment/{id}")
+    public Equipment updateEquipment(@PathVariable String id, @RequestBody Equipment body) {
+        return service.updateEquipment(id, body);
+    }
+
     public record CategoryImageBody(String image) {
     }
 

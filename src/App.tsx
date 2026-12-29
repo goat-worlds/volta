@@ -53,7 +53,6 @@ const SupplierDossier = lazy(() => import('./pages/supplier/SupplierDossier'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const AdminEquipment = lazy(() => import('./pages/admin/AdminEquipment'))
 const AdminInspections = lazy(() => import('./pages/admin/AdminInspections'))
-const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminSubmissions = lazy(() => import('./pages/admin/AdminSubmissions'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminCommercial = lazy(() => import('./pages/admin/AdminCommercial'))
@@ -66,6 +65,7 @@ const TechnicalDashboard = lazy(() => import('./pages/technical/TechnicalDashboa
 const TechnicalMissions = lazy(() => import('./pages/technical/TechnicalMissions'))
 const TechnicalInspection = lazy(() => import('./pages/technical/TechnicalInspection'))
 
+const AccountPage = lazy(() => import('./pages/AccountPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 const AnomaliesPage = lazy(() => import('./pages/AnomaliesPage'))
 const NotFoundLazy = lazy(() => import('./pages/errors').then((m) => ({ default: m.NotFound })))
@@ -147,6 +147,7 @@ export default function App() {
                 <Route path="/client/favoris" element={<ClientFavorites />} />
                 <Route path="/client/contrat" element={<ClientContract />} />
                 <Route path="/client/notifications" element={<NotificationsPage />} />
+                <Route path="/client/compte" element={<AccountPage />} />
                 {/* Le Market est le même qu'en public, monté dans l'espace pour
                     garder la barre latérale. */}
                 <Route path="/client/market" element={<Market />} />
@@ -168,6 +169,7 @@ export default function App() {
                 <Route path="/supplier/requests" element={<Navigate to="/supplier/demandes" replace />} />
                 <Route path="/supplier/anomalies" element={<AnomaliesPage />} />
                 <Route path="/supplier/notifications" element={<NotificationsPage />} />
+                <Route path="/supplier/compte" element={<AccountPage />} />
                 <Route path="/supplier/vendre" element={<SupplierListings />} />
                 {/* Le contrat se signe une fois ; la page reste
                     atteignable pour le relire. */}
@@ -179,7 +181,7 @@ export default function App() {
                 <Route path="/admin" element={<AdminDashboard />} />
                 <Route path="/admin/equipment" element={<AdminEquipment />} />
                 <Route path="/admin/inspections" element={<AdminInspections />} />
-                <Route path="/admin/reports" element={<AdminReports />} />
+                <Route path="/admin/reports" element={<Navigate to="/admin/inspections" replace />} />
                 <Route path="/admin/requests" element={<AncienneReservation />} />
                 <Route path="/admin/demandes" element={<AdminSubmissions />} />
                 <Route path="/admin/anomalies" element={<AnomaliesPage />} />
@@ -191,6 +193,7 @@ export default function App() {
                 <Route path="/admin/users" element={<AdminUsers />} />
                 <Route path="/admin/audit" element={<AdminAudit />} />
                 <Route path="/admin/notifications" element={<NotificationsPage />} />
+                <Route path="/admin/compte" element={<AccountPage />} />
                 <Route path="/admin/*" element={<NotFoundLazy />} />
               </Route>
               <Route element={<TechnicalLayout />}>
@@ -199,6 +202,7 @@ export default function App() {
                 <Route path="/technical/inspection/:id" element={<TechnicalInspection />} />
                 <Route path="/technical/anomalies" element={<AnomaliesPage />} />
                 <Route path="/technical/notifications" element={<NotificationsPage />} />
+                <Route path="/technical/compte" element={<AccountPage />} />
                 <Route path="/technical/*" element={<NotFoundLazy />} />
               </Route>
             </Routes>

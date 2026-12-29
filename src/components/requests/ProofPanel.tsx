@@ -1,3 +1,4 @@
+import { saveFile } from '../../native/saveFile'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, Paperclip, Upload } from 'lucide-react'
 import { apiDownload, apiGet, apiPost } from '../../store/api'
@@ -119,12 +120,7 @@ export default function ProofPanel({
   const telecharger = async (p: Piece) => {
     try {
       const { blob, filename } = await apiDownload(`/requests/proofs/${p.id}/file`)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = filename ?? p.originalName
-      a.click()
-      URL.revokeObjectURL(url)
+      await saveFile(blob, filename ?? p.originalName)
     } catch (e) {
       toast.fromError(e)
     }

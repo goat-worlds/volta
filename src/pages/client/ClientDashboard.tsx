@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
-import { Package, Receipt, CalendarCheck, CheckCircle2, ArrowRight, Plus } from 'lucide-react'
+import { Package, Receipt, CalendarCheck, CheckCircle2, ArrowRight } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { Card, StatCard, EmptyState, LinkButton, PageTitle, fmtDay, fmtPrice } from '../../components/ui'
 import { useLiveResource } from '../../store/useLiveResource'
 import { etatCommande, type MyRequestView } from '../../services/requests'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
+import GuideCards from '../../components/GuideCards'
 import SignOrderForm from '../../components/contrat/SignOrderForm'
 
 /**
@@ -35,11 +36,9 @@ export default function ClientDashboard() {
           title={`Bonjour, ${currentUser.name}`}
           subtitle="Voici un aperçu de votre activité"
         />
-        <LinkButton to="/client/demandes/nouvelle">
-          <Plus size={16} />
-          Nouvelle demande
-        </LinkButton>
       </div>
+
+      <GuideCards role="CLIENT" />
 
       <MesCommandes data={data} />
 
@@ -49,7 +48,7 @@ export default function ClientDashboard() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatCard label="En cours" value={compte(toutes.filter((r) => !fini(r)).length)} icon={Package} />
         <StatCard label="Prix à accepter" value={compte(toutes.filter((r) => r.status === 'QUOTE_SENT').length)} icon={Receipt} />
         <StatCard label="Commandes" value={compte(toutes.filter((r) => r.orderedAt).length)} icon={CheckCircle2} />

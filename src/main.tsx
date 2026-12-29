@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { isNative } from './native/platform'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -29,7 +30,7 @@ createRoot(document.getElementById('root')!).render(
  * complète plutôt qu'un changement de page en mémoire : la saisie en cours
  * n'est jamais coupée par un rechargement imposé.
  */
-if (import.meta.env.PROD) {
+if (import.meta.env.PROD && !isNative) {
   const scriptPrincipal = (html: string) => html.match(/\/assets\/index-[\w-]+\.js/)?.[0] ?? null
   const enCours = scriptPrincipal(document.documentElement.outerHTML)
   let perimee = false
@@ -67,7 +68,8 @@ if (import.meta.env.PROD) {
   )
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Dans l'application, les écrans sont déjà sur le téléphone.
+if (import.meta.env.PROD && !isNative && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {
       // Navigation privee, permission refusee, service indisponible : le site
@@ -75,3 +77,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     })
   })
 }
+
+if (isNative) void import('./native/bootstrap').then((m) => m.startNative())

@@ -2,18 +2,23 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BadgeDollarSign, CheckCircle2, Eye, ShoppingBag, Star, Tag, XCircle } from 'lucide-react'
+import { ArrowRight, BadgeDollarSign, CheckCircle2, Eye, Pencil, Plus, Send, ShoppingBag, Star, Tag, Trash2, Undo2, XCircle } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
 import { Button, Card, EmptyState, LiveBadge, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
 import { LISTING_CONDITION, LISTING_STATUS, PURCHASE_FLOW, PURCHASE_STAGE } from '../../lib/statuses'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import ListingFormModal from '../../components/market/ListingFormModal'
 import {
+  deleteListing,
   featureListing,
   markListingSold,
   movePurchaseStage,
   publishListing,
   rejectListing,
+  submitListing,
+  withdrawListing,
 } from '../../services/market'
 import type { PurchaseRequest, PurchaseStage, SaleListing } from '../../store/types'
 import RequestTimeline from '../../components/requests/RequestTimeline'
@@ -39,6 +44,8 @@ export default function AdminMarket() {
   const [busy, setBusy] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<SaleListing | null>(null)
   const [note, setNote] = useState('')
+  const [editing, setEditing] = useState<SaleListing | 'nouvelle' | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [offering, setOffering] = useState<PurchaseRequest | null>(null)
   const [amount, setAmount] = useState('')
   const [detail, setDetail] = useState<PurchaseRequest | null>(null)
@@ -69,6 +76,23 @@ export default function AdminMarket() {
     }
   }
 
+  const supprimer = (l: SaleListing) =>
+    setConfirmation({
+      title: `Supprimer ${l.reference}`,
+      message: `« ${l.title} » sera effacée définitivement. Une annonce qui a reçu des demandes d’offre est conservée.`,
+      confirmLabel: 'Supprimer',
+      action: async () => {
+        try {
+          await deleteListing(l.id)
+          listings.patch((c) => (c ?? []).filter((x) => x.id !== l.id))
+          toast.success('Annonce supprimée')
+        } catch (err) {
+          toast.fromError(err, 'Suppression refusée')
+          throw err
+        }
+      },
+    })
+
   const move = async (r: PurchaseRequest, stage: PurchaseStage, offerAmount?: number) => {
     setBusy(r.id)
     try {
@@ -94,13 +118,18 @@ export default function AdminMarket() {
         title="Volta Market"
         subtitle="Examinez les annonces, mettez en avant la sélection, faites avancer les demandes d’offre."
         actions={
-          <Link to="/market" className="inline-flex items-center gap-1.5 text-sm font-semibold text-acier-700 hover:text-acier-900">
-            <Eye size={15} /> Voir la vitrine
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/market" className="inline-flex items-center gap-1.5 text-sm font-semibold text-acier-700 hover:text-acier-900">
+              <Eye size={15} /> Voir la vitrine
+            </Link>
+            <Button onClick={() => setEditing('nouvelle')}>
+              <Plus size={16} /> Nouvelle annonce
+            </Button>
+          </div>
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="À examiner" value={toReview.length} icon={Tag} accent={toReview.length ? 'text-btp-600' : undefined} />
         <StatCard label="En ligne" value={online.length} icon={CheckCircle2} />
         <StatCard label="Mises en avant" value={online.filter((l) => l.featured).length} icon={Star} />
@@ -173,6 +202,24 @@ export default function AdminMarket() {
                           <Button size="sm" tone="secondary" disabled={busy === l.id} onClick={() => actListing(l.id, () => markListingSold(l.id), 'Annonce marquée vendue')}>
                             <BadgeDollarSign size={14} /> Marquer vendue
                           </Button>
+                          <Button size="sm" tone="secondary" disabled={busy === l.id} onClick={() => actListing(l.id, () => withdrawListing(l.id), 'Annonce retirée')}>
+                            <Undo2 size={14} /> Retirer de la vente
+                          </Button>
+                        </>
+                      )}
+                      {['DRAFT', 'REJECTED', 'WITHDRAWN'].includes(l.status) && (
+                        <Button size="sm" disabled={busy === l.id} onClick={() => actListing(l.id, () => submitListing(l.id), 'Annonce soumise à l’examen')}>
+                          <Send size={14} /> Soumettre
+                        </Button>
+                      )}
+                      {['DRAFT', 'REJECTED', 'WITHDRAWN', 'SUBMITTED'].includes(l.status) && (
+                        <>
+                          <Button size="sm" tone="secondary" onClick={() => setEditing(l)}>
+                            <Pencil size={14} /> Modifier
+                          </Button>
+                          <Button size="sm" tone="ghost" onClick={() => supprimer(l)}>
+                            <Trash2 size={14} /> Supprimer
+                          </Button>
                         </>
                       )}
                     </div>
@@ -235,6 +282,16 @@ export default function AdminMarket() {
             })}
           </div>
         ))}
+
+      <ListingFormModal
+        open={editing !== null}
+        listing={editing && editing !== 'nouvelle' ? editing : undefined}
+        onClose={() => setEditing(null)}
+        onSaved={(l) =>
+          listings.patch((c) => ((c ?? []).some((x) => x.id === l.id) ? (c ?? []).map((x) => (x.id === l.id ? l : x)) : [l, ...(c ?? [])]))
+        }
+      />
+      <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
 
       <Modal open={Boolean(rejecting)} onClose={() => setRejecting(null)} title="Renvoyer l’annonce au vendeur">
         <p className="text-sm text-slate-600">Dites-lui ce qui doit être corrigé : il lira ce message sur son annonce.</p>

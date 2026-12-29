@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useStore } from '../../store/StoreContext'
+import GuideCards from '../../components/GuideCards'
 import { ArrowRight } from 'lucide-react'
 import { Card, LinkButton, PageTitle, StatCard, StatusBadge } from '../../components/ui'
 
@@ -19,7 +20,8 @@ export default function TechnicalDashboard() {
         title="Tableau de bord"
         subtitle={`${currentUser?.company || currentUser?.name || 'Équipe technique'} — Vérification d'engins VOLTA`}
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <GuideCards role="TECHNICAL" />
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatCard label="Missions assignées" value={mine.length} />
         <StatCard label="À inspecter" value={assigned.length} accent="text-amber-600" />
         <StatCard label="Inspections en cours" value={inProgress.length} accent="text-orange-600" />

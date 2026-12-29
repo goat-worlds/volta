@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL ?? '/api'
+import { API_BASE as BASE, absolutize, relativize } from '../native/platform'
 
 const TOKEN_KEY = 'volta_session_token'
 
@@ -147,16 +147,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     return undefined as T
   }
   const text = await res.text()
-  return (text ? JSON.parse(text) : undefined) as T
+  return (text ? JSON.parse(absolutize(text)) : undefined) as T
 }
 
 export const apiGet = <T>(path: string) => request<T>(path)
 
 export const apiPost = <T>(path: string, body?: unknown) =>
-  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : relativize(JSON.stringify(body)) })
 
 export const apiPut = <T>(path: string, body: unknown) =>
-  request<T>(path, { method: 'PUT', body: JSON.stringify(body) })
+  request<T>(path, { method: 'PUT', body: relativize(JSON.stringify(body)) })
 
 export const apiDelete = <T>(path: string) => request<T>(path, { method: 'DELETE' })
 
@@ -192,7 +192,7 @@ export async function apiUpload<T>(path: string, file: File): Promise<T> {
     throw new ApiError(res.status, body.message ?? describeStatus(res.status), 'POST', path, body.data)
   }
   emit(API_EVENTS.reachable)
-  return (await res.json()) as T
+  return JSON.parse(absolutize(await res.text())) as T
 }
 
 /**

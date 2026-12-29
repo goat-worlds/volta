@@ -179,7 +179,7 @@ export default function EquipmentDecision({
   /** Les autres statuts n'appellent aucune décision : on dit lequel et pourquoi. */
   const waiting: Partial<Record<Equipment['status'], string>> = {
     DRAFT: 'Brouillon non soumis par le fournisseur.',
-    SUBMITTED: 'En attente d’assignation à une équipe technique.',
+    SUBMITTED: 'En attente d’un technicien : confiez-le dans Vérification.',
     PENDING_INSPECTION: 'Inspection assignée, en attente de la visite technique.',
     INSPECTION_IN_PROGRESS: 'Inspection en cours sur site.',
     REPORT_SUBMITTED: 'Rapport transmis, en cours d’enregistrement.',
