@@ -127,7 +127,7 @@ const TREE: NavSection[] = [
       // Les dossiers entreprises précèdent l'annuaire : l'annuaire liste,
       // celui-ci tranche, et un dossier non vu est un compte qui reste
       // fermé sans que personne ne sache pourquoi.
-      { to: '/admin/entreprises', label: 'Entreprises et fournisseurs', icon: Building2, roles: ['ADMIN'] },
+      { to: '/admin/entreprises', label: 'Entreprises', icon: Building2, roles: ['ADMIN'] },
       { to: '/admin/categories', label: 'Catégories', icon: Boxes, roles: ['ADMIN'] },
       { to: '/admin/users', label: 'Utilisateurs', icon: Users, roles: ['ADMIN'] },
       { to: '/admin/audit', label: 'Journal d’audit', icon: ScrollText, roles: ['ADMIN'] },

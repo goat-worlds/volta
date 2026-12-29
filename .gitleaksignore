@@ -1,3 +1,6 @@
 # Valeurs factices des tests OTP (secret-de-test-volta-otp-…) : pas de vrais secrets.
 c5adc6f7a6cd97c0281aecf9ade8fdc9f575fd66:backend/src/test/java/ci/volta/backend/api/RequestOtpSwitchTest.java:generic-api-key:27
 c5adc6f7a6cd97c0281aecf9ade8fdc9f575fd66:backend/src/test/java/ci/volta/backend/api/RequestOtpHttpTest.java:generic-api-key:49
+# Mot de passe factice des tests d'inscription.
+4aac7c93704b6b60105054334c4ecc0d47ebebb6:backend/src/test/java/ci/volta/backend/api/AccountSignupHttpTest.java:generic-api-key:75
+4aac7c93704b6b60105054334c4ecc0d47ebebb6:backend/src/test/java/ci/volta/backend/api/AccountSignupHttpTest.java:generic-api-key:138

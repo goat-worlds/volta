@@ -179,7 +179,7 @@ export const GUIDES: Record<Role, Guide[]> = {
       title: 'Entreprises et fournisseurs',
       text: 'Entreprises clientes et fournisseurs, contrôlés avant ouverture.',
       steps: ['Lisez la pièce du gérant, le RCCM et la DFE', 'Validez le dossier', 'L’entreprise peut commander, le fournisseur peut vendre'],
-      where: 'Menu Entreprises et fournisseurs',
+      where: 'Menu Entreprises',
     },
     {
       icon: Users,
