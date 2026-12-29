@@ -23,6 +23,7 @@ import { LISTING_CONDITION } from '../../lib/statuses'
 import { TextAreaField, TextField, CompteurField, VilleField } from '../../components/requests/fields'
 import { fmtPrice } from '../../components/ui'
 import { NotFound } from '../errors'
+import EmailNotice from '../../components/requests/EmailNotice'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import { PARCOURS_ACHAT } from '../../lib/etapes'
 import { PrivateLink } from '../../components/PrivateFile'
@@ -335,6 +336,7 @@ export default function MarketListing() {
                     <span className="mt-0.5 font-mono text-lg font-bold text-acier-900">{done.reference}</span>
                   </div>
                 </div>
+                <EmailNotice email={values.contactEmail} className="mt-4" />
                 <div className="mt-5">
                   <RequestTimeline status={done.status} parcours={PARCOURS_ACHAT} />
                 </div>

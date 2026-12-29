@@ -47,7 +47,7 @@ export default function ClientQuoteRequests() {
     try {
       const maj = await orderRequest(d.id)
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
-      toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Le bon de commande est téléchargeable.`)
+      toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : le bon de commande vous y est envoyé.`)
     } catch (e) {
       toast.fromError(e)
     } finally {
@@ -76,7 +76,7 @@ Indiquez brièvement pourquoi (facultatif).`,
       const maj = await respondToRequest(d.id, accepted, motif)
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
       if (accepted) {
-        toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Le bon de commande est téléchargeable.`)
+        toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : le bon de commande vous y est envoyé.`)
       } else {
         toast.info('Proposition refusée', `${d.reference} a été clôturée.`)
       }

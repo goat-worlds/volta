@@ -72,7 +72,7 @@ Indiquez brièvement pourquoi (facultatif).`,
     try {
       await apiPost(`/market/requests/${r.id}/response`, { accepted, motif })
       if (accepted) {
-        toast.success('Proposition acceptée', `${r.reference} — VOLTA prépare la suite.`)
+        toast.success('Proposition acceptée', `${r.reference} — VOLTA prépare la suite. Consultez votre boîte mail, la confirmation vous y est envoyée.`)
       } else {
         toast.info('Proposition refusée', `${r.reference} a été clôturée.`)
       }

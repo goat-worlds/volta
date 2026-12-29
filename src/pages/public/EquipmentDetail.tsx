@@ -11,6 +11,7 @@ import { useStore } from '../../store/StoreContext'
 import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brouillon'
 import { createRequest, type RequestReceipt } from '../../services/requests'
 import { RequestVerification } from '../../components/requests/RequestVerification'
+import EmailNotice from '../../components/requests/EmailNotice'
 import PriceTable from '../../components/requests/PriceTable'
 import SignOrderForm from '../../components/contrat/SignOrderForm'
 import { Card, EmptyState, LevelBadge, Modal, fmtPrice } from '../../components/ui'
@@ -381,6 +382,7 @@ export default function EquipmentDetail() {
                 ? `Commande de ${fmtPrice(estimation.total)} reçue. VOLTA la confirme et vous envoie la confirmation par e-mail.`
                 : 'Commande reçue. VOLTA la confirme et vous envoie la confirmation par e-mail.'}
             </p>
+            <EmailNotice email={form.contactEmail} />
             <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-4">
               <span className="text-xs font-semibold uppercase tracking-widest text-papier-600">
                 Votre référence
