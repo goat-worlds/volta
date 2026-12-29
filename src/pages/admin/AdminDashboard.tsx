@@ -6,6 +6,9 @@ import { useLiveResource } from "../../store/useLiveResource";
 import { attendVolta, type AdminRequestView } from "../../services/requests";
 import { fmtPrice } from "../../components/ui";
 import GuideCards from "../../components/GuideCards";
+import { CarteGraphique, Colonnes } from "../../components/charts/Graphiques";
+import { aujourdhui, lignesStat, reculer, serie } from "../../lib/statistiques";
+import type { PurchaseRequest } from "../../store/types";
 
 export default function AdminDashboard() {
   // Le contrôle d'accès est porté par RequireRole autour de tout l'espace :
@@ -14,6 +17,12 @@ export default function AdminDashboard() {
   // Ce qui attend VOLTA, tenu à jour à chaque synchronisation : le compte
   // monte à chaque nouvelle commande et descend dès qu'elle est traitée.
   const { data: demandes } = useLiveResource<AdminRequestView[]>("/admin/requests");
+  const { data: achats } = useLiveResource<PurchaseRequest[]>("/market/requests");
+  // Les trente derniers jours ; le détail est dans Statistiques.
+  const lignes = lignesStat(demandes ?? [], achats ?? []);
+  const debut = reculer(aujourdhui(), 29);
+  const recues = serie(lignes, debut, aujourdhui(), () => 1);
+  const montants = serie(lignes, debut, aujourdhui(), (l) => l.montant);
   const aTraiter = (demandes ?? []).filter(attendVolta);
   const commandesATraiter = aTraiter.filter((r) => r.pricing);
 
@@ -91,6 +100,24 @@ export default function AdminDashboard() {
         />
         <StatCard icon={Users} label="Fournisseurs inscrits" value={supplierCount} />
       </div>
+
+      <section className="mt-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-bold text-acier-900">Activité des 30 derniers jours</h2>
+          <LinkButton to="/admin/statistiques" tone="secondary" size="sm">
+            Toutes les statistiques
+            <ArrowRight size={14} />
+          </LinkButton>
+        </div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <CarteGraphique titre="Demandes reçues" unite="Demandes" lignes={recues.map((p) => ({ nom: p.long, valeur: p.valeur }))}>
+            <Colonnes points={recues} unite={(n) => `${n} demande${n > 1 ? "s" : ""}`} />
+          </CarteGraphique>
+          <CarteGraphique titre="Montant commandé, en FCFA" unite="FCFA" lignes={montants.map((p) => ({ nom: p.long, valeur: p.valeur }))}>
+            <Colonnes points={montants} unite={fmtPrice} />
+          </CarteGraphique>
+        </div>
+      </section>
 
       <section className="mt-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">

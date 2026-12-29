@@ -56,6 +56,7 @@ const AdminInspections = lazy(() => import('./pages/admin/AdminInspections'))
 const AdminSubmissions = lazy(() => import('./pages/admin/AdminSubmissions'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminCommercial = lazy(() => import('./pages/admin/AdminCommercial'))
+const AdminStats = lazy(() => import('./pages/admin/AdminStats'))
 const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
 const AdminMarket = lazy(() => import('./pages/admin/AdminMarket'))
 const AdminCompanies = lazy(() => import('./pages/admin/AdminCompanies'))
@@ -191,6 +192,7 @@ export default function App() {
                 <Route path="/admin/entreprises" element={<AdminCompanies />} />
                 <Route path="/admin/categories" element={<AdminCategories />} />
                 <Route path="/admin/users" element={<AdminUsers />} />
+                <Route path="/admin/statistiques" element={<AdminStats />} />
                 <Route path="/admin/audit" element={<AdminAudit />} />
                 <Route path="/admin/notifications" element={<NotificationsPage />} />
                 <Route path="/admin/compte" element={<AccountPage />} />

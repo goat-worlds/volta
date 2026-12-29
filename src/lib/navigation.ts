@@ -1,6 +1,7 @@
 import {
   AlertOctagon,
   BadgeCheck,
+  BarChart3,
   Bell,
   Boxes,
   Building2,
@@ -124,6 +125,7 @@ const TREE: NavSection[] = [
       // Les réponses aux formulaires du site : location, achat, technicien,
       // candidature. C'est par là qu'arrive la majorité du travail de VOLTA.
       { to: '/admin/demandes', label: 'Demandes et commandes', icon: Inbox, roles: ['ADMIN'] },
+      { to: '/admin/statistiques', label: 'Statistiques', icon: BarChart3, roles: ['ADMIN'] },
       // Les dossiers entreprises précèdent l'annuaire : l'annuaire liste,
       // celui-ci tranche, et un dossier non vu est un compte qui reste
       // fermé sans que personne ne sache pourquoi.
