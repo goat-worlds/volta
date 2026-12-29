@@ -1,4 +1,5 @@
 import { Mail } from 'lucide-react'
+import BoutonMail from './BoutonMail'
 
 /**
  * « Consultez votre boîte mail », après l'envoi d'une demande ou d'une commande.
@@ -23,6 +24,7 @@ export default function EmailNotice({ email, className = '' }: { email?: string 
           <span className="break-all font-semibold text-acier-900">{adresse}</span>. La suite vous
           sera aussi écrite à cette adresse. Rien reçu ? Regardez dans les courriers indésirables.
         </p>
+        <BoutonMail email={adresse} className="mt-3" />
       </div>
     </div>
   )

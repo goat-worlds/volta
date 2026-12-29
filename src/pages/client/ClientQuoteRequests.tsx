@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Package, Plus } from 'lucide-react'
 import { Card, CopyRef, EmptyState, PageTitle, fmtDay, fmtPrice } from '../../components/ui'
@@ -8,6 +8,9 @@ import { orderRequest, respondToRequest, type MyRequestView, etatCommande } from
 import OrderFormLink from '../../components/contrat/OrderFormLink'
 import PriceTable from '../../components/requests/PriceTable'
 import SignOrderForm from '../../components/contrat/SignOrderForm'
+import BandeauNouveautes, { PastilleNouveau } from '../../components/requests/BandeauNouveautes'
+import { useNouveautes } from '../../lib/nouveautes'
+import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { IntentId } from '../../types/domain'
 import { badgeDe, parcoursPour } from '../../lib/etapes'
@@ -26,6 +29,15 @@ export default function ClientQuoteRequests() {
     '/requests/mine',
   )
   const parcours = parcoursVivants ?? []
+  const { currentUser, retryConnection: resynchroniser } = useStore()
+  const { nouveaux, marquer } = useNouveautes('demandes', currentUser?.id, parcoursVivants)
+
+  // Quitter la page vaut lecture : la pastille du menu redescend.
+  const affiches = useRef(parcoursVivants)
+  useEffect(() => {
+    affiches.current = parcoursVivants
+  })
+  useEffect(() => () => marquer(affiches.current ?? []), [marquer])
   const [repondant, setRepondant] = useState<string | null>(null)
   const toast = useToast()
   const contracts = useContracts('me', parcoursVivants?.map((d) => d.status).join())
@@ -46,7 +58,10 @@ export default function ClientQuoteRequests() {
     setRepondant(d.id)
     try {
       const maj = await orderRequest(d.id)
+      marquer([maj])
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
+      // La pastille du menu suit tout de suite, sans attendre le prochain tour.
+      void resynchroniser()
       toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : le bon de commande vous y est envoyé.`)
     } catch (e) {
       toast.fromError(e)
@@ -74,7 +89,10 @@ Indiquez brièvement pourquoi (facultatif).`,
     setRepondant(d.id)
     try {
       const maj = await respondToRequest(d.id, accepted, motif)
+      marquer([maj])
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
+      // La pastille du menu suit tout de suite, sans attendre le prochain tour.
+      void resynchroniser()
       if (accepted) {
         toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : le bon de commande vous y est envoyé.`)
       } else {
@@ -110,6 +128,8 @@ Indiquez brièvement pourquoi (facultatif).`,
         }
       />
 
+      <BandeauNouveautes nombre={nouveaux.size} email={currentUser?.email} />
+
       {groupes.map(({ titre, dossiers }) => dossiers.length > 0 && (
         <section key={titre}>
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-500">
@@ -126,6 +146,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <CopyRef value={d.reference} />
+                      {nouveaux.has(d.id) && <PastilleNouveau />}
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
                         {badgeDe(d.status, parcoursPour(d.intent)).libelle}
                       </span>
@@ -208,7 +229,10 @@ Indiquez brièvement pourquoi (facultatif).`,
                         orderedAt={d.orderedAt}
                         clientSignedAt={d.clientSignedAt}
                         closed={d.status === 'CLOSED'}
-                        onSigned={(maj: MyRequestView) => patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))}
+                        onSigned={(maj: MyRequestView) => {
+                          marquer([maj])
+                          patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
+                        }}
                       />
                     ) : (
                       <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />

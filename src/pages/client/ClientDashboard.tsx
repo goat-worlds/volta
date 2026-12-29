@@ -6,6 +6,8 @@ import { Card, CopyRef, StatCard, EmptyState, LinkButton, PageTitle, fmtDay, fmt
 import { useLiveResource } from '../../store/useLiveResource'
 import type { MyRequestView } from '../../services/requests'
 import { lignesRecap, type LigneRecap } from '../../lib/recap'
+import BandeauNouveautes from '../../components/requests/BandeauNouveautes'
+import { useNouveautes } from '../../lib/nouveautes'
 import GuideCards from '../../components/GuideCards'
 import OrderFormLink from '../../components/contrat/OrderFormLink'
 
@@ -19,6 +21,10 @@ export default function ClientDashboard() {
   const { currentUser } = useStore()
   const { data: demandes, error: e1 } = useLiveResource<MyRequestView[]>('/requests/mine')
   const { data: achats, error: e2 } = useLiveResource<PurchaseRequest[]>('/market/requests/mine')
+
+  const { nouveaux: nDemandes } = useNouveautes('demandes', currentUser?.id, demandes)
+  const { nouveaux: nAchats } = useNouveautes('achats', currentUser?.id, achats)
+  const nouveautes = nDemandes.size + nAchats.size
 
   if (!currentUser) {
     return <EmptyState title="Session expirée" subtitle="Reconnectez-vous pour accéder à votre espace." />
@@ -34,6 +40,18 @@ export default function ClientDashboard() {
   return (
     <div className="space-y-6">
       <PageTitle title={`Bonjour, ${currentUser.name}`} subtitle="Le récapitulatif de vos devis et de vos commandes" />
+
+      {nouveautes > 0 && (
+        <BandeauNouveautes
+          nombre={nouveautes}
+          email={currentUser.email}
+          action={
+            <LinkButton to={nDemandes.size > 0 ? '/client/demandes' : '/client/achats'}>
+              {nDemandes.size > 0 ? 'Voir mes demandes' : 'Voir mes achats'}
+            </LinkButton>
+          }
+        />
+      )}
 
       {erreur && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">

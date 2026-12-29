@@ -3,8 +3,9 @@ import { attendFournisseur, attendVolta, type AdminRequestView, type MyRequestVi
 import { useMemo } from 'react'
 import { estOuverte } from '../lib/inspections'
 import { dossierAVerifier } from '../lib/dossiers'
+import { useNouveautes } from '../lib/nouveautes'
 import { useStore } from './StoreContext'
-import type { Role, User } from './types'
+import type { PurchaseRequest, Role, User } from './types'
 
 /**
  * Ce qui attend l'utilisateur, rubrique par rubrique.
@@ -33,6 +34,9 @@ export function useShellBadges(role: Role): Record<string, number> {
     role === 'SUPPLIER' ? '/supplier/requests' : null,
   )
   const { data: demandesClient } = useLiveResource<MyRequestView[]>(role === 'CLIENT' ? '/requests/mine' : null)
+  const { data: achatsClient } = useLiveResource<PurchaseRequest[]>(role === 'CLIENT' ? '/market/requests/mine' : null)
+  const { nouveaux: demandesNouvelles } = useNouveautes('demandes', currentUser?.id, demandesClient)
+  const { nouveaux: achatsNouveaux } = useNouveautes('achats', currentUser?.id, achatsClient)
 
   return useMemo(() => {
     const counts: Record<string, number> = {}
@@ -66,11 +70,16 @@ export function useShellBadges(role: Role): Record<string, number> {
     }
 
     if (role === 'CLIENT') {
-      // Seule une proposition de prix appelle une décision du client.
-      counts['/client/demandes'] = (demandesClient ?? []).filter((r) => r.status === 'QUOTE_SENT').length
+      // Ce qui a bougé depuis sa dernière visite, et les prix qui attendent sa réponse.
+      counts['/client/demandes'] = (demandesClient ?? []).filter(
+        (r) => r.status === 'QUOTE_SENT' || demandesNouvelles.has(r.id),
+      ).length
+      counts['/client/achats'] = (achatsClient ?? []).filter(
+        (p) => ((p.status === 'OFFER' || p.status === 'NEGOTIATION') && p.offerAmount != null) || achatsNouveaux.has(p.id),
+      ).length
     }
 
     return counts
   }, [role, currentUser?.id, equipment, inspections, users, dossiers,
-      demandesAdmin, demandesFournisseur, demandesClient])
+      demandesAdmin, demandesFournisseur, demandesClient, achatsClient, demandesNouvelles, achatsNouveaux])
 }

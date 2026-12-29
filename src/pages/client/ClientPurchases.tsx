@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Phone, ShoppingCart, X } from 'lucide-react'
 import { apiPost } from '../../store/api'
+import BandeauNouveautes, { PastilleNouveau } from '../../components/requests/BandeauNouveautes'
+import { useNouveautes } from '../../lib/nouveautes'
+import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { PurchaseRequest } from '../../store/types'
 import { Card, CopyRef, EmptyState, LinkButton, PageTitle, fmtDay, fmtPrice } from '../../components/ui'
@@ -41,6 +44,15 @@ export default function ClientPurchases() {
     '/market/requests/mine',
   )
   const rows = data
+  const { currentUser, retryConnection: resynchroniser } = useStore()
+  const { nouveaux, marquer } = useNouveautes('achats', currentUser?.id, data)
+
+  // Quitter la page vaut lecture : la pastille du menu redescend.
+  const affiches = useRef(data)
+  useEffect(() => {
+    affiches.current = data
+  })
+  useEffect(() => () => marquer(affiches.current ?? []), [marquer])
   const erreur = erreurVive ? 'Chargement impossible' : null
   const [encours, setEncours] = useState<string | null>(null)
   const toast = useToast()
@@ -70,13 +82,14 @@ Indiquez brièvement pourquoi (facultatif).`,
     }
     setEncours(r.id)
     try {
-      await apiPost(`/market/requests/${r.id}/response`, { accepted, motif })
+      marquer([await apiPost<PurchaseRequest>(`/market/requests/${r.id}/response`, { accepted, motif })])
       if (accepted) {
         toast.success('Proposition acceptée', `${r.reference} — VOLTA prépare la suite. Consultez votre boîte mail, la confirmation vous y est envoyée.`)
       } else {
         toast.info('Proposition refusée', `${r.reference} a été clôturée.`)
       }
       await charger()
+      void resynchroniser()
     } catch (e) {
       toast.fromError(e)
     } finally {
@@ -90,6 +103,8 @@ Indiquez brièvement pourquoi (facultatif).`,
         title="Mes achats"
         subtitle="Vos demandes d’achat, de l’envoi à la livraison. Elles restent ici jusqu’à leur clôture."
       />
+
+      <BandeauNouveautes nombre={nouveaux.size} email={currentUser?.email} />
 
       {/* Le numéro et la référence au même endroit : au téléphone, on cite la
           seconde, et la chercher ailleurs pendant qu'on appelle fait perdre le
@@ -139,6 +154,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                   )}
                   <div className="flex flex-wrap items-center gap-2">
                     <CopyRef value={r.reference} />
+                    {nouveaux.has(r.id) && <PastilleNouveau />}
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.classe}`}>
                       {badge.libelle}
                     </span>
