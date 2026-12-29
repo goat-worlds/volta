@@ -23,8 +23,6 @@ export type FieldKind =
   | 'number'
   /** Un nombre qu'on compte (quantité, effectif) : boutons − et +. */
   | 'compteur'
-  /** Une quantité par option : « 2 Pelle hydraulique;1 Grue ». */
-  | 'compteurs'
   /** Un nombre et son unité : « 5 mois ». */
   | 'duree'
   | 'tel'
@@ -1014,13 +1012,13 @@ const BASE_VIE: Journey = {
         {
           name: 'siteLocation',
           label: 'Lieu du chantier',
-          kind: 'ville',
+          kind: 'text',
           required: true,
           full: true,
-          placeholder: 'Choisir ou saisir une ville, un lieu',
+          placeholder: 'Ville, zone, accès',
         },
-        { name: 'headcount', label: 'Effectif à loger ou accueillir', kind: 'compteur', defaut: '1', required: true },
-        { name: 'duration', label: 'Durée prévue', kind: 'duree', defaut: '1 mois', required: true },
+        { name: 'headcount', label: 'Effectif à loger ou accueillir', kind: 'number', required: true },
+        { name: 'duration', label: 'Durée prévue', kind: 'text', required: true, placeholder: '8 mois' },
         { name: 'startDate', label: 'Installation souhaitée à partir du', kind: 'date' },
         {
           name: 'terrain',
@@ -1087,18 +1085,19 @@ const FLEET: Journey = {
   recap: (v) => [
     v.engins ? `Il me faut : ${v.engins.split(';').join(', ')}.` : null,
     v.autresEngins ? `Et aussi : ${v.autresEngins}.` : null,
+    v.quantites?.trim() ? `Quantités : ${v.quantites.trim().split(/\s*\n\s*/).join(', ')}.` : null,
     v.siteLocation ? `Le chantier se trouve à ${v.siteLocation}.` : null,
     v.duration ? `Pour ${v.duration}.` : null,
   ],
   steps: [
     {
       title: 'Les engins',
-      intro: 'Indiquez combien il vous en faut de chaque.',
+      intro: 'Cochez ce dont vous avez besoin. Les quantités se précisent juste après.',
       fields: [
         {
           name: 'engins',
           label: 'Engins nécessaires',
-          kind: 'compteurs',
+          kind: 'tags',
           required: true,
           full: true,
           options: opts(
@@ -1121,7 +1120,16 @@ const FLEET: Journey = {
           required: true,
           full: true,
           placeholder: 'Compresseur, pompe, nacelle…',
-          showIf: (v) => (v.engins ?? '').includes('Autres équipements'),
+          showIf: (v) => (v.engins ?? '').split(';').includes('Autres équipements'),
+        },
+        {
+          // Écrit librement : le chiffrage y lit les nombres (lib/chiffrage.ts).
+          name: 'quantites',
+          label: 'Quantités souhaitées',
+          kind: 'textarea',
+          full: true,
+          placeholder: '2 pelles, 3 camions bennes, 1 grue…',
+          help: 'Une ligne par engin suffit.',
         },
       ],
     },
@@ -1131,13 +1139,13 @@ const FLEET: Journey = {
         {
           name: 'siteLocation',
           label: 'Lieu du chantier',
-          kind: 'ville',
+          kind: 'text',
           required: true,
           full: true,
-          placeholder: 'Choisir ou saisir une ville, un lieu',
+          placeholder: 'Ville, zone, accès',
         },
-        { name: 'duration', label: 'Durée du besoin', kind: 'duree', defaut: '1 mois', required: true },
-        { name: 'startDate', label: 'Date de début', kind: 'date', required: true },
+        { name: 'duration', label: 'Durée du besoin', kind: 'text', required: true, placeholder: '4 mois' },
+        { name: 'startDate', label: 'Date de début', kind: 'date' },
         {
           name: 'description',
           label: 'Le projet en quelques mots',

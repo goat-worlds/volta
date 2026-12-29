@@ -4,7 +4,7 @@ import { journeyFor } from './journeys'
 
 /** Champs retirés des formulaires, encore présents dans les demandes déjà déposées. */
 const ANCIENS: Record<string, string> = {
-  quantites: 'Quantités souhaitées', category: 'Catégorie', urgency: 'Urgence', duree: 'Durée',
+  category: 'Catégorie', urgency: 'Urgence', duree: 'Durée',
   duration: 'Durée', quantity: 'Quantité', hours: 'Heures', equipmentName: 'Engin', message: 'Message',
 }
 

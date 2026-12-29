@@ -14,15 +14,18 @@ export const HEURES_PAR_JOUR = 8
 const JOURS_PAR_UNITE = { jours: 1, semaines: 7, mois: 30 } as const
 export type UniteDuree = keyof typeof JOURS_PAR_UNITE
 
-/** « 5 mois », « 12mois », « 2 semaine » : le nombre et son unité, ou null. */
+/** « 5 mois », « 12mois », « 2 semaine », « 1 an » : le nombre et son unité, ou null. */
 export function lireDuree(texte: string | undefined): { n: number; unite: UniteDuree } | null {
   const m = /(\d+)\s*(jour|semaine|mois)/i.exec(texte ?? '')
-  if (!m) return null
+  if (!m) {
+    const ans = /(\d+)\s*ans?(?![a-zà-ÿ])/i.exec(texte ?? '')
+    return ans ? { n: Number(ans[1]) * 12, unite: 'mois' } : null
+  }
   const u = m[2].toLowerCase()
   return { n: Number(m[1]), unite: u === 'jour' ? 'jours' : u === 'semaine' ? 'semaines' : 'mois' }
 }
 
-/** « 2 Pelle hydraulique;1 Grue » : ce que rend le champ à compteurs. Sans nombre, c'est 1. */
+/** « Pelle hydraulique;Grue », ou « 2 Pelle hydraulique;1 Grue » dans les demandes de fin décembre 2026. */
 export function lireCompteurs(texte: string | undefined): { n: number; label: string }[] {
   return (texte ?? '').split(';').filter(Boolean).map((x) => {
     const m = /^(\d+) (.+)$/.exec(x)
@@ -57,6 +60,20 @@ export interface Ligne {
 const racine = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/)[0]?.replace(/s$/, '') ?? ''
 
+/**
+ * « 2 pelles, 3 camions bennes » : la quantité écrite pour cet engin, sinon null.
+ * Seul le premier mot est comparé ; ce qui n'est pas reconnu reste à 1, à
+ * corriger par celui qui chiffre.
+ */
+export function quantiteEcrite(label: string, texte: string | undefined): number | null {
+  const mot = racine(label)
+  if (!mot) return null
+  for (const [, n, suite] of (texte ?? '').matchAll(/(\d+)\s*(?:x\s+)?(\p{L}+)/gu)) {
+    if (racine(suite) === mot && Number(n) > 0) return Number(n)
+  }
+  return null
+}
+
 /** Le prix à l'heure le plus bas du catalogue pour cet engin ou sa famille. */
 function prixCatalogue(label: string, equipment: Equipment[], categories: Category[]) {
   const mot = racine(label)
@@ -84,8 +101,10 @@ export function lignesDe(r: AdminRequestView, equipment: Equipment[], categories
     case 'RENT_EQUIPMENT':
       return [engin(p.equipmentType || r.subject, Number(p.quantity) || 1)]
     case 'FLEET_NEED':
-      return lireCompteurs(p.engins).map((x) =>
-        x.label === 'Autres équipements' ? engin(p.autresEngins || x.label, x.n) : engin(x.label, x.n))
+      return lireCompteurs(p.engins).map((x) => {
+        const label = x.label === 'Autres équipements' ? p.autresEngins || x.label : x.label
+        return engin(label, quantiteEcrite(label, p.quantites) ?? x.n)
+      })
     case 'FIND_TECHNICIAN':
       return [{ label: p.trade || 'Technicien', quantite: n(p.quantity), prix: '', unite: 'jour' }]
     case 'MAINTAIN_EQUIPMENT':
