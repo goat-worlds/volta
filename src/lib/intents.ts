@@ -60,6 +60,20 @@ export interface Intent {
    * une chargeuse sous « rejoindre l'équipe technique » tromperait.
    */
   image: string
+  /**
+   * Le cadrage d'une photo qui porte déjà sa marque.
+   *
+   * Les photos du catalogue sont filigranées au centre, et la carte pose son
+   * badge en bas à droite. Un visuel livré avec son propre bandeau VOLTA se
+   * comporte autrement : le recadrage `object-cover` le coupe à mi-hauteur sur
+   * un téléphone, et le badge de la carte vient s'y superposer. On voyait deux
+   * marques empilées, dont une tronquée.
+   *
+   * `image` place la photo pour que le bandeau soit entier ou absent, jamais
+   * coupé. `badge` retire le badge de la carte là où le bandeau est visible.
+   * Les deux vont ensemble : ils dépendent de la même ligne de l'image.
+   */
+  frame?: { image: string; badge: string }
   audience: Audience
   kind: RequestKind
 }
@@ -167,7 +181,26 @@ export const INTENTS: Intent[] = [
     cta: 'Décrivez votre besoin : nous vous proposons le profil adapté.',
     to: '/demande/technicien',
     icon: Wrench,
-    image: '/engins/technicien-maintenance.jpeg',
+    // Partageait la photo de la carte maintenance : deux portes différentes
+    // montraient la même machine. Celle-ci montre des gens, ceux qu'on vient
+    // chercher. Le bandeau VOLTA est dans le visuel livré, pas ajouté par
+    // outils/filigrane.py, d'où son absence de sources-images/.
+    image: '/engins/techniciens-operateurs.jpeg',
+    // Le bandeau occupe les lignes 666 à 810 de l'image (sur 853), les visages
+    // les lignes 230 à 400. Mesuré de 320 à 1920 px :
+    //  - sous 460 px, la vignette fait 1,4 à 2,1 fois sa hauteur et montre
+    //    presque toute l'image. Calée en bas, le bandeau y est entier et tient
+    //    lieu de badge ;
+    //  - de 460 à 1023 px, calée à 25 % du haut, le bandeau sort du cadre et
+    //    les visages restent ;
+    //  - de 1024 à 1279 px, les cartes passent à quatre par ligne et
+    //    redeviennent étroites : seul le haut garde le bandeau hors cadre ;
+    //  - à partir de 1280 px, la vignette s'élargit assez pour redescendre à
+    //    45 % et montrer la tablette, qui est le geste de la photo.
+    frame: {
+      image: 'object-bottom min-[460px]:object-[center_25%] lg:object-top xl:object-[center_45%]',
+      badge: 'hidden min-[460px]:flex',
+    },
     audience: 'CLIENT',
     kind: 'TECHNICIAN',
   },
