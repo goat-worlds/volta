@@ -312,12 +312,6 @@ public class ApiController {
         return service.submitReport(id, body.summary(), body.checklist());
     }
 
-    /** Complète un rapport transmis, tant que l'administration n'a pas décidé. */
-    @PutMapping("/inspections/{id}/report")
-    public Report updateReport(@PathVariable String id, @RequestBody ReportRequest body) {
-        return service.updateReport(id, body.summary(), body.checklist());
-    }
-
     @PostMapping("/rental-requests")
     @ResponseStatus(HttpStatus.CREATED)
     public RentalRequest createRentalRequest(@RequestBody RentalRequest request) {

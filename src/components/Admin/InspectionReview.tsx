@@ -20,6 +20,8 @@ interface Props {
   inspection?: Inspection
   report?: Report
   inspector?: User
+  /** Relu par son auteur : pas de consigne destinée à l'administration. */
+  lecture?: boolean
 }
 
 /** Apparence de chaque résultat possible. */
@@ -34,7 +36,7 @@ function resultOf(result: CheckResult) {
   return RESULTS[result ?? 'NON_RENSEIGNE'] ?? RESULTS.NON_RENSEIGNE
 }
 
-export default function InspectionReview({ inspection, report, inspector }: Props) {
+export default function InspectionReview({ inspection, report, inspector, lecture = false }: Props) {
   // Le rapport fige la checklist au moment de sa transmission ; l'inspection
   // porte l'état courant. On préfère le rapport quand il existe : c'est lui qui
   // fait foi pour la décision.
@@ -131,7 +133,7 @@ export default function InspectionReview({ inspection, report, inspector }: Prop
 
       {/* Avertissement lorsque des points restent ouverts : publier dans cet état
           reviendrait à garantir ce qui n'a pas été vérifié. */}
-      {(stats.nonConforme > 0 || stats.nonRenseigne > 0) && (
+      {!lecture && (stats.nonConforme > 0 || stats.nonRenseigne > 0) && (
         <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
           <p className="text-xs text-amber-900">

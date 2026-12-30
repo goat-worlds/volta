@@ -137,8 +137,8 @@ function Recap({ titre, vide, lignes, total = false }: { titre: string; vide: st
                 <td data-label="" className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {l.demande && <OrderFormLink requestId={l.id} reference={l.reference} orderedAt={l.demande.orderedAt} />}
-                    <LinkButton to={l.lien} tone={l.aRepondre || l.aSigner ? 'primary' : 'secondary'} size="sm">
-                      {l.aRepondre ? 'Répondre' : l.aSigner ? 'Signer' : 'Voir'}
+                    <LinkButton to={l.lien} tone={l.aRepondre ? 'primary' : 'secondary'} size="sm">
+                      {l.aRepondre ? 'Répondre' : 'Voir'}
                     </LinkButton>
                   </div>
                 </td>

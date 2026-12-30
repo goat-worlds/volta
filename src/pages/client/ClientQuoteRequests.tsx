@@ -7,7 +7,6 @@ import { useToast } from '../../components/feedback/Toaster'
 import { orderRequest, respondToRequest, type MyRequestView, etatCommande } from '../../services/requests'
 import OrderFormLink from '../../components/contrat/OrderFormLink'
 import PriceTable from '../../components/requests/PriceTable'
-import SignOrderForm from '../../components/contrat/SignOrderForm'
 import BandeauNouveautes, { PastilleNouveau } from '../../components/requests/BandeauNouveautes'
 import { useLuEnPartant, useNouveautes } from '../../lib/nouveautes'
 import { useStore } from '../../store/StoreContext'
@@ -48,7 +47,7 @@ export default function ClientQuoteRequests() {
   /** Pour les propositions acceptées avant que l'acceptation ne vaille commande. */
   const commander = async (d: MyRequestView) => {
     const ok = window.confirm(
-      `Passer la commande ${d.reference}${d.offerAmount != null ? ` pour ${fmtPrice(d.offerAmount)}` : ''} ?\n\nVOLTA la reçoit aussitôt avec votre bon de commande.`,
+      `Passer la commande ${d.reference}${d.offerAmount != null ? ` pour ${fmtPrice(d.offerAmount)}` : ''} ?\n\nVOLTA la reçoit aussitôt avec votre expression du besoin.`,
     )
     if (!ok) return
     setRepondant(d.id)
@@ -58,7 +57,7 @@ export default function ClientQuoteRequests() {
       patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
       // La pastille du menu suit tout de suite, sans attendre le prochain tour.
       void resynchroniser()
-      toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : le bon de commande vous y est envoyé.`)
+      toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : l’expression du besoin vous y est envoyée.`)
     } catch (e) {
       toast.fromError(e)
     } finally {
@@ -90,7 +89,7 @@ Indiquez brièvement pourquoi (facultatif).`,
       // La pastille du menu suit tout de suite, sans attendre le prochain tour.
       void resynchroniser()
       if (accepted) {
-        toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : le bon de commande vous y est envoyé.`)
+        toast.success('Commande passée', `${d.reference} — VOLTA a reçu votre commande. Consultez votre boîte mail : l’expression du besoin vous y est envoyée.`)
       } else {
         toast.info('Proposition refusée', `${d.reference} a été clôturée.`)
       }
@@ -224,21 +223,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                         Commande passée le {fmtDay(d.orderedAt)}
                       </span>
                     )}
-                    {d.orderedAt ? (
-                      <SignOrderForm
-                        requestId={d.id}
-                        reference={d.reference}
-                        orderedAt={d.orderedAt}
-                        clientSignedAt={d.clientSignedAt}
-                        closed={d.status === 'CLOSED'}
-                        onSigned={(maj: MyRequestView) => {
-                          marquer([maj])
-                          patchParcours((liste) => (liste ?? []).map((x) => (x.id === maj.id ? maj : x)))
-                        }}
-                      />
-                    ) : (
-                      <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />
-                    )}
+                    <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />
                     <ContractLink contract={contracts.get(d.id)} />
                     <LinkButton
                       to={`/suivi?ref=${encodeURIComponent(d.reference)}&token=${encodeURIComponent(d.trackingToken)}`}

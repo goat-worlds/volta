@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, FileText, Loader2, X } from 'lucide-react'
 import { useStore, type InspectionFindings } from '../../store/StoreContext'
 import { Card, EmptyState, LinkButton, PageTitle, StatusBadge } from '../../components/ui'
+import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import InspectionReview from '../../components/Admin/InspectionReview'
 import { useToast } from '../../components/feedback/Toaster'
 import { uploadInspectionFile } from '../../services/uploads'
 import { PrivateImage, PrivateLink } from '../../components/PrivateFile'
@@ -15,18 +17,36 @@ const RESULT_OPTIONS: { value: CheckResult; label: string; cls: string }[] = [
   { value: 'NON_CONFORME', label: 'Non conforme', cls: 'bg-red-600 text-white' },
 ]
 
+/** Les observations ne partent qu'avec le rapport : gardées sur l'appareil d'ici là. */
+const cleBrouillon = (id: string | undefined) => `volta_observations:${id}`
+function lireBrouillon(id: string | undefined): string {
+  try {
+    return localStorage.getItem(cleBrouillon(id)) ?? ''
+  } catch {
+    return ''
+  }
+}
+function garderBrouillon(id: string | undefined, texte: string) {
+  try {
+    if (texte) localStorage.setItem(cleBrouillon(id), texte)
+    else localStorage.removeItem(cleBrouillon(id))
+  } catch {
+    /* stockage indisponible : la saisie vit le temps de la page */
+  }
+}
+
 export default function TechnicalInspection() {
   const { id } = useParams()
-  const navigate = useNavigate()
-  const { inspections, equipment, reports, startInspection, updateChecklist, submitReport, updateReport, updateFindings } =
+  const { currentUser, inspections, equipment, reports, startInspection, updateChecklist, submitReport, updateFindings } =
     useStore()
   const inspection = inspections.find((i) => i.id === id)
   const eq = equipment.find((e) => e.id === inspection?.equipmentId)
   const report = reports
     .filter((r) => r.inspectionId === inspection?.id)
     .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1))[0]
-  const [checklist, setChecklist] = useState<ChecklistItem[]>(report?.checklist ?? inspection?.checklist ?? [])
-  const [observations, setObservations] = useState(report?.summary ?? '')
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(inspection?.checklist ?? [])
+  const [observations, setObservations] = useState(() => lireBrouillon(id))
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [photos, setPhotos] = useState<string[]>(inspection?.photos ?? [])
   const [customs, setCustoms] = useState<string[]>(inspection?.customsDocuments ?? [])
   const [anomalies, setAnomalies] = useState<string[]>(inspection?.anomalies ?? [])
@@ -59,13 +79,6 @@ export default function TechnicalInspection() {
   }
 
   const done = inspection.status === 'DONE'
-  /*
-   * Le rapport transmis reste modifiable jusqu'à la décision de
-   * l'administration : le serveur le refuse ensuite (EquipmentWorkflow),
-   * l'écran ne fait que suivre la même règle.
-   */
-  const editable = done && (eq.status === 'REPORT_SUBMITTED' || eq.status === 'PENDING_ADMIN_REVIEW')
-  const locked = done && !editable
   const filled = checklist.filter((c) => c.result !== null).length
   const complete = filled === checklist.length
 
@@ -80,9 +93,6 @@ export default function TechnicalInspection() {
     const next = checklist.map((c, i) => (i === index ? { ...c, ...patch } : c))
     const previous = checklist
     setChecklist(next)
-    // Rapport déjà transmis : la checklist part avec le rapport, au bouton
-    // d'enregistrement, pour que l'administration lise une pièce cohérente.
-    if (done) return
     try {
       if (inspection.status === 'ASSIGNED') await startInspection(inspection.id)
       await updateChecklist(inspection.id, next)
@@ -185,18 +195,6 @@ export default function TechnicalInspection() {
 
   const submit = async () => {
     setSending(true)
-    if (editable) {
-      try {
-        await updateReport(inspection.id, observations || 'Inspection réalisée. Voir la checklist détaillée.', checklist)
-        setSaveError(null)
-        toast.success('Rapport mis à jour', 'L’administration lira la version complétée.')
-      } catch (error) {
-        setSaveError(errorMessage(error, "Les modifications du rapport n'ont pas été enregistrées."))
-      } finally {
-        setSending(false)
-      }
-      return
-    }
     try {
       await submitReport(
         inspection.id,
@@ -204,8 +202,9 @@ export default function TechnicalInspection() {
         checklist,
       )
       setSaveError(null)
-      toast.success('Rapport transmis', 'L’engin passe en attente de décision.')
-      setTimeout(() => navigate('/technical/missions'), 1500)
+      garderBrouillon(id, '')
+      toast.success('Rapport transmis', 'Il reste consultable dans votre historique.')
+      window.scrollTo(0, 0)
     } catch (error) {
       // L'écran annonçait la soumission avant même de savoir si elle avait
       // abouti : une panne réseau effaçait une inspection entière sans un mot.
@@ -233,27 +232,18 @@ export default function TechnicalInspection() {
         />
       </div>
 
-      {locked ? (
-        <Card className="p-6">
-          <div className="flex items-center gap-2 font-semibold text-emerald-700">
-            <CheckCircle2 size={18} />
-            Rapport transmis, décision prise.
-          </div>
-          <p className="mt-2 text-sm text-slate-600">
-            L'administration VOLTA a statué sur cet engin : le rapport n'est plus modifiable.
-          </p>
-        </Card>
+      {done ? (
+        <>
+          <Card className="mb-4 flex items-start gap-2 border-emerald-200 bg-emerald-50 p-4 text-sm">
+            <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" />
+            <span className="text-emerald-900">
+              Rapport transmis{report?.submittedAt ? ` le ${report.submittedAt}` : ''}. Il est en lecture seule.
+            </span>
+          </Card>
+          <InspectionReview inspection={inspection} report={report} inspector={currentUser ?? undefined} lecture />
+        </>
       ) : (
         <>
-          {editable && (
-            <Card className="mb-4 flex items-start gap-2 border-emerald-200 bg-emerald-50 p-4 text-sm">
-              <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-700" />
-              <span className="text-emerald-900">
-                Rapport transmis{report?.submittedAt ? ` le ${report.submittedAt}` : ''}. Vous pouvez encore le
-                compléter tant que l'administration n'a pas pris sa décision.
-              </span>
-            </Card>
-          )}
           <Card className="mb-4 flex items-center justify-between p-4 text-sm">
             <span className="font-medium">Progression de la checklist</span>
             <span className="font-bold text-blue-700">{filled} / {checklist.length} contrôles</span>
@@ -287,7 +277,6 @@ export default function TechnicalInspection() {
                         <input
                           value={c.observation ?? ''}
                           onChange={(e) => majPoint(i, { observation: e.target.value })}
-                          disabled={locked}
                           placeholder={PRECISIONS[c.label]}
                           aria-label={`Précision — ${c.label}`}
                           className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-btp-400 focus:outline-none focus:ring-2 focus:ring-btp-400/25 disabled:bg-slate-50"
@@ -307,7 +296,10 @@ export default function TechnicalInspection() {
               rows={3}
               placeholder="Observations générales…"
               value={observations}
-              onChange={(e) => setObservations(e.target.value)}
+              onChange={(e) => {
+                setObservations(e.target.value)
+                garderBrouillon(id, e.target.value)
+              }}
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -471,7 +463,15 @@ export default function TechnicalInspection() {
           )}
 
           <button
-            onClick={submit}
+            onClick={() =>
+              setConfirmation({
+                title: 'Soumettre le rapport ?',
+                message: 'Une fois transmis, le rapport ne se modifie plus. Vous pourrez toujours le relire dans votre historique.',
+                confirmLabel: 'Soumettre',
+                tone: 'primary',
+                action: submit,
+              })
+            }
             disabled={!complete || sending}
             className="w-full rounded-lg bg-emerald-600 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -479,10 +479,9 @@ export default function TechnicalInspection() {
               ? 'Envoi du rapport…'
               : !complete
                 ? `Compléter la checklist (${filled}/${checklist.length})`
-                : editable
-                  ? 'Enregistrer les modifications du rapport'
-                  : 'Soumettre le rapport'}
+                : 'Soumettre le rapport'}
           </button>
+          <ConfirmModal confirmation={confirmation} onClose={() => setConfirmation(null)} />
         </>
       )}
     </div>

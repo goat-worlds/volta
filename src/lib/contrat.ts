@@ -25,7 +25,7 @@
  * doit relire. Changer le texte ci-dessous sans changer ce numéro, c'est faire
  * signer rétroactivement.
  */
-export const CONTRAT_VERSION = '1.0'
+export const CONTRAT_VERSION = '1.1'
 
 export const CONTRAT_TITRE = 'Contrat-cadre de collaboration fournisseur'
 
@@ -97,7 +97,7 @@ Le présent contrat définit les conditions de collaboration entre VOLTA et le F
 - le traitement des réclamations, incidents et manquements ;
 - les conditions de suspension, de résiliation et de règlement des différends.
 
-Le présent contrat constitue un contrat-cadre. Chaque opération peut être précisée par une demande, un devis accepté, une réservation, un bon de commande ou un contrat de prestation distinct.
+Le présent contrat constitue un contrat-cadre. Chaque opération peut être précisée par une demande, un devis accepté, une réservation, une expression du besoin ou un contrat de prestation distinct.
 
 En cas de contradiction, les conditions particulières expressément acceptées pour une opération prévalent sur le présent contrat uniquement pour cette opération et dans la mesure où elles indiquent clairement la disposition remplacée.
 
@@ -436,3 +436,22 @@ Représentant habilité :
 Date :
 Signature :
 `
+
+/** Mise en service de la version 1.1 : « bon de commande » y devient « expression du besoin ». */
+const DEBUT_VERSION_1_1 = Date.parse('2026-12-30T12:15:18Z')
+
+/**
+ * Le contrat tel que ce compte l'a signé.
+ *
+ * Qui a signé la version 1.0 garde son texte et son numéro ; les autres lisent
+ * et signent la version en vigueur.
+ */
+export function contratSelonSignature(signeLe?: string | null): { version: string; texte: string } {
+  if (signeLe && Date.parse(signeLe) < DEBUT_VERSION_1_1) {
+    return {
+      version: '1.0',
+      texte: CONTRAT_TEXTE.replace('une réservation, une expression du besoin ou', 'une réservation, un bon de commande ou'),
+    }
+  }
+  return { version: CONTRAT_VERSION, texte: CONTRAT_TEXTE }
+}

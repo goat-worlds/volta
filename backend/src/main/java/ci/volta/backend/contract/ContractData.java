@@ -41,9 +41,8 @@ public final class ContractData {
     public String subject;
     public final List<Line> details = new ArrayList<>();
 
-    /** Mentions de signature électronique ; nulles = cadre à signer à la main. */
-    public String clientSignature;
-    public String voltaSignature;
+    /** Un contrat se signe : cadres « Le Client » et « Pour VOLTA ». Une expression du besoin, non. */
+    public boolean aSigner = true;
 
     public Long amount;
     public String amountNote;

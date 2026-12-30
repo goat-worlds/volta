@@ -62,7 +62,7 @@ public class CompanyContractService {
      * signé. Le jour où une clause change, c'est la seule chose qui permette
      * de dire qui est tenu par l'ancienne et qui doit relire.
      */
-    public static final String VERSION = "2026-10-b";
+    public static final String VERSION = "2026-12-a";
 
     private final UserRepository users;
     private final CompanyDocumentRepository documents;

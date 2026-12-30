@@ -276,28 +276,21 @@ class CommandePrixCatalogueHttpTest {
     }
 
     @Test
-    @DisplayName("Le client signe son bon de commande en cochant « J'accepte » ; une seule fois")
-    void signatureDuClient() throws Exception {
+    @DisplayName("L'expression du besoin ne porte aucune signature ni validation : seul le contrat se signe")
+    void expressionDuBesoinSansSignature() throws Exception {
         Equipment eq = engin("eq-cpc-7", 20_000);
         String id = creer(commande(eq.id, "2027-08-01", "2027-08-01", "1", "0"));
-        String autreClient = tokenFor("cpc-client2", "CLIENT");
 
-        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", client)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":false}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", autreClient)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":true}"))
-                .andExpect(status().isForbidden());
-        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", client)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":true}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.clientSignedAt").isNotEmpty());
-        mvc.perform(post("/api/requests/" + id + "/sign-order").header("X-Session-Token", client)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepte\":true}"))
-                .andExpect(status().isConflict());
-        assertThat(requests.findById(id).orElseThrow().clientSignedName).isEqualTo("cpc-client");
-        mvc.perform(get("/api/requests/" + id + "/bon-de-commande").header("X-Session-Token", client))
-                .andExpect(status().isOk());
+        var reponse = mvc.perform(get("/api/requests/" + id + "/bon-de-commande").header("X-Session-Token", client))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(reponse.getHeader("Content-Disposition")).contains("VOLTA-expression-du-besoin-");
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(reponse.getContentAsByteArray())) {
+            String texte = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            assertThat(texte).contains("Expression du besoin", "EB-")
+                    .doesNotContainIgnoringCase("bon de commande")
+                    .doesNotContainIgnoringCase("signature")
+                    .doesNotContain("Signé", "en attente d'acceptation");
+        }
     }
 
     @Test

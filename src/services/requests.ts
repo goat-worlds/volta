@@ -166,8 +166,6 @@ export interface AdminRequestView {
   managementMode?: ManagementMode | null
   /** Réponse du fournisseur à une commande transmise ; null tant qu'il n'a pas répondu. */
   supplierDecision?: 'ACCEPTED' | 'REFUSED' | null
-  /** Quand le client a signé (coché « J'accepte ») son bon de commande. */
-  clientSignedAt?: string | null
   /** Le calcul du prix proposé, une ligne par poste. */
   offerDetail?: string | null
 }
@@ -201,9 +199,6 @@ export const transmitOrder = (id: string, note?: string) =>
 /** VOLTA reprend une commande transmise que le fournisseur n'a pas encore confirmée, et l'accepte. */
 export const takeBackOrder = (id: string, note?: string) =>
   apiPost<AdminRequestView>(`/admin/requests/${id}/take-back`, { note })
-
-/** Le client signe son bon de commande : la case « J'accepte » cochée vaut signature. */
-export const signOrder = (id: string) => apiPost<MyRequestView>(`/requests/${id}/sign-order`, { accepte: true })
 
 /** Le fournisseur confirme ou refuse la commande transmise ; le prix ne change pas. */
 /** Commande : accepter ou refuser. Demande à chiffrer : refuser seulement, le prix vaut accord. */
@@ -307,8 +302,6 @@ export interface MyRequestView {
   orderedAt?: string | null
   /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
   pricing?: PriceBreakdown | null
-  /** Quand le client a signé (coché « J'accepte ») son bon de commande. */
-  clientSignedAt?: string | null
   /** Le calcul du prix proposé, une ligne par poste. */
   offerDetail?: string | null
   meetingAt?: string | null
@@ -336,7 +329,7 @@ export function etatCommande(r: { status: RequestStatus }): { libelle: string; c
   }
 }
 
-/** Après avoir accepté, le client passe la commande : VOLTA la reçoit avec son bon de commande. */
+/** Après avoir accepté, le client passe la commande : VOLTA la reçoit avec son expression du besoin. */
 export const orderRequest = (id: string) => apiPost<MyRequestView>(`/requests/${id}/order`)
 
 /** Le client accepte ou refuse la proposition qu'on lui a faite. */

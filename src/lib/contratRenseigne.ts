@@ -1,4 +1,4 @@
-import { CONTRAT_VERSION } from './contrat'
+import { contratSelonSignature } from './contrat'
 
 /**
  * Le contrat renseigné pour un compte donné.
@@ -92,7 +92,7 @@ export function renseignerContrat(
     : '**VOLTA**, plateforme de mise en relation professionnelle, ci-après dénommée « VOLTA » ou « la Plateforme » ;'
 
   const annexe = [
-    `**Version du contrat acceptée :** ${CONTRAT_VERSION}`,
+    `**Version du contrat acceptée :** ${contratSelonSignature(c?.signeLe).version}`,
     ...champ('Identité du compte', [c?.entreprise, c?.rccm ? `RCCM ${c.rccm}` : ''].filter(Boolean).join(', ')),
     `**Date et heure :** ${signe ?? 'à la signature'}`,
     "**Mode d'acceptation :** validation explicite dans l'espace professionnel VOLTA",

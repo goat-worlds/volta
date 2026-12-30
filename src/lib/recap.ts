@@ -14,8 +14,6 @@ export interface LigneRecap {
   commande: boolean
   /** Le dossier attend une réponse du client. */
   aRepondre: boolean
-  /** Le bon de commande attend sa signature. */
-  aSigner: boolean
   fini: boolean
   terminee: boolean
   annulee: boolean
@@ -49,10 +47,9 @@ function deDemande(r: MyRequestView): LigneRecap {
             : r.status === 'CLOSED'
               ? { ...CLOTURE, etat: r.statusBeforeClosing ? libelleClient(r) : CLOTURE.etat }
               : ATTENTE),
-    // Une prestation démarrée est une commande, même d'avant le bon de commande.
+    // Une prestation démarrée est une commande, même d'avant l'expression du besoin.
     commande: commande || r.status === 'MISSION' || r.status === 'DONE',
     aRepondre,
-    aSigner: commande && !r.clientSignedAt && r.status !== 'CLOSED' && r.status !== 'DONE',
     fini: r.status === 'DONE' || r.status === 'CLOSED',
     terminee: r.status === 'DONE',
     annulee: r.status === 'CLOSED',
@@ -81,7 +78,6 @@ function deAchat(p: PurchaseRequest): LigneRecap {
             : ATTENTE),
     commande,
     aRepondre,
-    aSigner: false,
     fini: p.status === 'DELIVERED' || p.status === 'CLOSED',
     terminee: p.status === 'DELIVERED',
     annulee: p.status === 'CLOSED',

@@ -23,6 +23,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -145,11 +146,11 @@ class TravauxDemandesHttpTest {
                 .andExpect(status().isForbidden());
     }
 
-    // ── 2. Rapport modifiable jusqu'à la décision ────────────────────
+    // ── 2. Rapport transmis : définitif ──────────────────────────────
 
     @Test
-    @DisplayName("Le rapport transmis se complète tant que l'admin n'a pas décidé, puis se fige")
-    void rapportModifiableJusquALaDecision() throws Exception {
+    @DisplayName("Le rapport transmis ne se modifie plus, même avant la décision de l'admin")
+    void rapportTransmisDefinitif() throws Exception {
         String techId = users.findByEmailIgnoreCase("td-tech@volta.test").orElseThrow().id;
         Equipment eq = engin("eq-td-rapport", "u-td-supplier", "PENDING_ADMIN_REVIEW");
         Inspection insp = new Inspection();
@@ -172,22 +173,11 @@ class TravauxDemandesHttpTest {
         String corps = "{\"summary\":\"Complété\",\"checklist\":[{\"section\":\"Moteur\",\"label\":\"Démarrage\",\"result\":\"A_SURVEILLER\",\"observation\":\"fumée\"}]}";
         mvc.perform(put("/api/inspections/" + insp.id + "/report").header("X-Session-Token", technical)
                         .contentType(MediaType.APPLICATION_JSON).content(corps))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.summary").value("Complété"))
-                .andExpect(jsonPath("$.updatedAt").exists());
+                .andExpect(status().is4xxClientError());
         mvc.perform(put("/api/inspections/" + insp.id + "/findings").header("X-Session-Token", technical)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"anomalies\":[\"Fuite\"]}"))
-                .andExpect(status().isOk());
-
-        // L'administration tranche : le rapport se fige, côté serveur.
-        eq.status = "REFERENCED";
-        equipments.save(eq);
-        mvc.perform(put("/api/inspections/" + insp.id + "/report").header("X-Session-Token", technical)
-                        .contentType(MediaType.APPLICATION_JSON).content(corps))
                 .andExpect(status().isConflict());
-        mvc.perform(put("/api/inspections/" + insp.id + "/findings").header("X-Session-Token", technical)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"anomalies\":[]}"))
-                .andExpect(status().isConflict());
+        assertThat(reports.findById("rep-td").orElseThrow().summary).isEqualTo("Premier jet");
     }
 
     // ── 4. Masquage des fournisseurs ─────────────────────────────────

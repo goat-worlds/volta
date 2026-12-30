@@ -82,7 +82,7 @@ public class PublicRequest {
 
     /**
      * Le calcul du prix proposé, une ligne par poste. Écrit une fois avec le
-     * prix ; le client, le bon de commande et le contrat lisent ce même texte.
+     * prix ; le client, l'expression du besoin et le contrat lisent ce même texte.
      */
     @jakarta.persistence.Column(length = 2000)
     public String offerDetail;
@@ -180,7 +180,7 @@ public class PublicRequest {
     /**
      * Quand le client a passé commande, après avoir accepté la proposition.
      * Nul tant qu'il ne l'a pas fait : accepter ne suffit pas, la commande est
-     * un second geste, celui qui déclenche le bon de commande.
+     * un second geste, celui qui déclenche l'expression du besoin.
      */
     public String orderedAt;
 
@@ -189,7 +189,7 @@ public class PublicRequest {
      *
      * Copié au moment de la commande et jamais recalculé : si le fournisseur
      * change son tarif demain, la commande d'hier garde le prix sur lequel le
-     * client s'est engagé. Le bon de commande, le contrat et les e-mails lisent
+     * client s'est engagé. L'expression du besoin, le contrat et les e-mails lisent
      * ces colonnes, jamais le catalogue.
      *
      * Toutes nulles pour une demande chiffrée à la main (parcours libre) et
@@ -225,7 +225,7 @@ public class PublicRequest {
     public String supplierDecidedAt;
 
     /**
-     * Signature du bon de commande par le client : il l'a consulté et a coché
+     * Signature de l'expression du besoin par le client : il l'a consulté et a coché
      * « J'accepte ». La case cochée vaut signature ; on garde qui, quand et
      * depuis quelle adresse. VOLTA signe par défaut.
      */

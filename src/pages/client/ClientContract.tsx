@@ -7,12 +7,11 @@ import { useToast } from '../../components/feedback/Toaster'
 import {
   CONTRAT_PREAMBULE,
   CONTRAT_SOUS_TITRE,
-  CONTRAT_TEXTE,
   CONTRAT_TITRE,
-  CONTRAT_VERSION,
+  contratSelonSignature,
 } from '../../lib/contrat'
 import ContractText from '../../components/contrat/ContractText'
-import { CONTRAT_FICHIER_PDF, contratPdfBlob, telechargerContratPdf } from '../../lib/contratPdf'
+import { contratFichierPdf, contratPdfBlob, telechargerContratPdf } from '../../lib/contratPdf'
 import { renseignerContrat, type CocontractantContrat, type SocieteVolta } from '../../lib/contratRenseigne'
 import { apiGet, apiPost, apiUpload } from '../../store/api'
 import type { User } from '../../store/types'
@@ -172,7 +171,7 @@ export default function ClientContract() {
 
         {/* La version est dite : c'est ce que la signature enregistre, et c'est
             ce qu'on citera le jour où une clause change. */}
-        <p className="mt-3 text-xs text-papier-600">Version {CONTRAT_VERSION}.</p>
+        <p className="mt-3 text-xs text-papier-600">Version {contratSelonSignature(currentUser?.contractAcceptedAt).version}.</p>
       </Card>
     </div>
   )
@@ -248,7 +247,7 @@ function Clauses({ user }: { user: User | null | undefined }) {
       const pdf = await contratPdfBlob(cocontractant, societe)
       const { destinataire } = await apiUpload<{ destinataire: string }>(
         '/me/contract/email',
-        new File([pdf], CONTRAT_FICHIER_PDF, { type: 'application/pdf' }),
+        new File([pdf], contratFichierPdf(cocontractant?.signeLe), { type: 'application/pdf' }),
       )
       toast.success('Contrat envoyé', `Le PDF est parti à ${destinataire}.`)
     } catch (e) {
@@ -264,7 +263,7 @@ function Clauses({ user }: { user: User | null | undefined }) {
         <div className="min-w-0">
           <h2 className="volta-display text-xl text-acier-900">{CONTRAT_TITRE}</h2>
           <p className="mt-1 text-sm text-papier-600">{CONTRAT_SOUS_TITRE}</p>
-          <p className="mt-1 text-xs text-papier-500">Version {CONTRAT_VERSION}</p>
+          <p className="mt-1 text-xs text-papier-500">Version {contratSelonSignature(user?.contractAcceptedAt).version}</p>
         </div>
         <button
           type="button"
@@ -293,7 +292,7 @@ function Clauses({ user }: { user: User | null | undefined }) {
       </p>
 
       <div className="mt-4 max-h-[60vh] overflow-y-auto rounded-lg border border-papier-200 p-4 sm:p-5">
-        <ContractText source={renseignerContrat(CONTRAT_TEXTE, cocontractant, societe)} />
+        <ContractText source={renseignerContrat(contratSelonSignature(cocontractant?.signeLe).texte, cocontractant, societe)} />
       </div>
     </Card>
   )

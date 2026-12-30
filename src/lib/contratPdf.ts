@@ -1,7 +1,7 @@
 import { saveFile } from '../native/saveFile'
 import type { jsPDF as JsPdf } from 'jspdf'
 import { analyserContrat, morceauxEnLigne } from './contratBlocs'
-import { CONTRAT_PREAMBULE, CONTRAT_TEXTE, CONTRAT_TITRE, CONTRAT_VERSION } from './contrat'
+import { CONTRAT_PREAMBULE, CONTRAT_TITRE, contratSelonSignature } from './contrat'
 import { renseignerContrat, type CocontractantContrat, type SocieteVolta } from './contratRenseigne'
 
 export type { CocontractantContrat, SocieteVolta }
@@ -36,7 +36,8 @@ const LOGO = '/images/logo-volta-pdf.jpg'
 /** Proportions du fichier (700 × 395). */
 const LOGO_RATIO = 395 / 700
 
-export const CONTRAT_FICHIER_PDF = `VOLTA-contrat-cadre-fournisseur-v${CONTRAT_VERSION}.pdf`
+export const contratFichierPdf = (signeLe?: string | null) =>
+  `VOLTA-contrat-cadre-fournisseur-v${contratSelonSignature(signeLe).version}.pdf`
 
 const MARGE = 20
 const LARGEUR_PAGE = 210
@@ -66,8 +67,9 @@ export function construireContratPdf(
   logo?: string | null,
   societe?: SocieteVolta | null,
 ): JsPdf {
+  const { version, texte } = contratSelonSignature(cocontractant?.signeLe)
   const doc = new JsPDF({ unit: 'mm', format: 'a4', compress: true })
-  doc.setProperties({ title: `VOLTA — ${CONTRAT_TITRE} v${CONTRAT_VERSION}`, author: 'VOLTA', subject: CONTRAT_TITRE })
+  doc.setProperties({ title: `VOLTA — ${CONTRAT_TITRE} v${version}`, author: 'VOLTA', subject: CONTRAT_TITRE })
   let y = MARGE
 
   const nouvellePage = () => {
@@ -158,7 +160,7 @@ export function construireContratPdf(
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
   doc.setTextColor(...GRIS)
-  doc.text(`Version ${CONTRAT_VERSION}`, LARGEUR_PAGE - MARGE, y, { align: 'right' })
+  doc.text(`Version ${version}`, LARGEUR_PAGE - MARGE, y, { align: 'right' })
   doc.setFillColor(...ORANGE)
   doc.rect(MARGE, y + 2.5, LARGEUR_TEXTE, 0.8, 'F')
   y += 9
@@ -203,7 +205,7 @@ export function construireContratPdf(
     y += hauteur + 4
   }
 
-  for (const bloc of analyserContrat(renseignerContrat(CONTRAT_TEXTE, cocontractant, societe))) {
+  for (const bloc of analyserContrat(renseignerContrat(texte, cocontractant, societe))) {
     doc.setTextColor(...ENCRE)
     if (bloc.type === 'titre') {
       const taille = bloc.niveau === 1 ? 15 : bloc.niveau === 2 ? 11.5 : 10.5
@@ -244,7 +246,7 @@ export function construireContratPdf(
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(...GRIS)
-    doc.text(`VOLTA — ${CONTRAT_TITRE}, version ${CONTRAT_VERSION}`, MARGE, HAUTEUR_PAGE - 12)
+    doc.text(`VOLTA — ${CONTRAT_TITRE}, version ${version}`, MARGE, HAUTEUR_PAGE - 12)
     doc.text(`Page ${p} / ${pages}`, LARGEUR_PAGE - MARGE, HAUTEUR_PAGE - 12, { align: 'right' })
   }
   return doc
@@ -277,7 +279,7 @@ export async function telechargerContratPdf(
   cocontractant?: CocontractantContrat | null,
   societe?: SocieteVolta | null,
 ): Promise<void> {
-  await saveFile((await preparer(cocontractant, societe)).output('blob'), CONTRAT_FICHIER_PDF)
+  await saveFile((await preparer(cocontractant, societe)).output('blob'), contratFichierPdf(cocontractant?.signeLe))
 }
 
 /** Le même PDF, en mémoire : c'est lui qui part par e-mail. */

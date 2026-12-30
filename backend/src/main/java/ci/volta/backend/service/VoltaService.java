@@ -1164,54 +1164,18 @@ public class VoltaService {
     }
 
     /**
-     * Une inspection se modifie tant qu'elle est ouverte, puis — rapport
-     * transmis — tant que l'administration n'a pas décidé. Le verrou est ici,
-     * dans le service : un écran qui cacherait le bouton n'empêcherait pas un
-     * appel direct à l'API.
+     * Une inspection se modifie tant qu'elle est ouverte. Rapport transmis, elle
+     * se relit mais ne change plus. Le verrou est ici, dans le service : un
+     * écran qui cacherait le bouton n'empêcherait pas un appel direct à l'API.
      */
     private void requireStillEditable(Inspection inspection) {
         if ("CANCELLED".equals(inspection.status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette mission est annulée");
         }
         if ("DONE".equals(inspection.status)) {
-            EquipmentWorkflow.checkReportEditable(getEquipment(inspection.equipmentId).status);
-        }
-    }
-
-    /**
-     * Complète un rapport déjà transmis, tant que la décision n'est pas prise.
-     *
-     * Le rapport est repris en place plutôt que doublé : l'administration n'a
-     * qu'une pièce à lire, et la trace de chaque reprise reste au journal
-     * d'audit.
-     */
-    public Report updateReport(String inspectionId, String summary, List<ChecklistItem> checklist) {
-        Inspection inspection = getInspection(inspectionId);
-        currentUser.requireOwnership(inspection.technicalTeamId, "cette inspection");
-        if (!"DONE".equals(inspection.status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ce rapport n'a pas encore été transmis : enregistrez l'inspection en cours");
+                    "Le rapport est transmis : il se consulte mais ne se modifie plus");
         }
-        Equipment eq = getEquipment(inspection.equipmentId);
-        EquipmentWorkflow.checkReportEditable(eq.status);
-        if (checklist == null || checklist.isEmpty()
-                || checklist.stream().anyMatch(c -> c.result == null || c.result.isBlank())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Chaque contrôle de la checklist doit avoir un résultat");
-        }
-        Report report = reportRepository.findByInspectionId(inspectionId).stream()
-                .max(java.util.Comparator.comparing(r -> r.submittedAt == null ? "" : r.submittedAt))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Rapport introuvable pour cette inspection"));
-        report.summary = summary;
-        report.checklist = checklist;
-        report.updatedAt = java.time.Instant.now().toString();
-        report = reportRepository.save(report);
-        inspection.checklist = checklist;
-        inspectionRepository.save(inspection);
-        notify("ADMIN", "Rapport d'inspection complété pour " + eq.name);
-        audit.record("REPORT_UPDATED", "INSPECTION", inspection.id, inspection.reference, eq.name);
-        return report;
     }
 
     /**

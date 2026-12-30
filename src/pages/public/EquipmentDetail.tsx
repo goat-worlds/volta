@@ -13,7 +13,7 @@ import { createRequest, type RequestReceipt } from '../../services/requests'
 import { RequestVerification } from '../../components/requests/RequestVerification'
 import EmailNotice from '../../components/requests/EmailNotice'
 import PriceTable from '../../components/requests/PriceTable'
-import SignOrderForm from '../../components/contrat/SignOrderForm'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import { Card, EmptyState, LevelBadge, Modal, fmtPrice } from '../../components/ui'
 import { useToast } from '../../components/feedback/Toaster'
 import TechnicalSpecs from '../../components/equipment/TechnicalSpecs'
@@ -405,7 +405,9 @@ export default function EquipmentDetail() {
                 {recu.trackingCode}
               </span>
             </div>
-            <SignOrderForm requestId={recu.id} reference={recu.reference} orderedAt={estimation ? recu.createdAt : null} />
+            <div className="flex justify-center">
+              <OrderFormLink requestId={recu.id} reference={recu.reference} orderedAt={estimation ? recu.createdAt : null} />
+            </div>
             <Link
               to="/client"
               className="rounded-lg bg-acier-900 py-2.5 font-semibold text-white transition hover:bg-acier-800"

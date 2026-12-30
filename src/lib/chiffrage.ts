@@ -3,7 +3,7 @@
  *
  * Quantités, durée et prix catalogue sont déjà connus : celui qui chiffre les
  * vérifie au lieu de les recopier. Le détail produit ici est le texte que
- * lisent ensuite le client, le bon de commande et le contrat.
+ * lisent ensuite le client, l'expression du besoin et le contrat.
  */
 import type { AdminRequestView } from '../services/requests'
 import type { Category, Equipment } from '../store/types'

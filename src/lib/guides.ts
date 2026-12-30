@@ -35,7 +35,7 @@ export const GUIDES: Record<Role, Guide[]> = {
       icon: Search,
       title: 'Louer un engin',
       text: 'Des machines vérifiées sur place avant publication.',
-      steps: ['Choisissez un engin et vos dates', 'VOLTA confirme la disponibilité et le prix', 'Vous signez le bon de commande'],
+      steps: ['Choisissez un engin et vos dates', 'VOLTA confirme la disponibilité et le prix', 'Vous signez le contrat'],
       where: 'Menu Louer',
     },
     {
@@ -49,7 +49,7 @@ export const GUIDES: Record<Role, Guide[]> = {
       icon: Inbox,
       title: 'Vos demandes',
       text: 'Location, technicien, maintenance, formation, base vie, flotte, pièces : tout arrive au même endroit.',
-      steps: ['Décrivez votre besoin', 'Recevez un prix, acceptez-le ou proposez le vôtre', 'Téléchargez bon de commande et contrat'],
+      steps: ['Décrivez votre besoin', 'Recevez un prix, acceptez-le ou proposez le vôtre', 'Téléchargez l’expression du besoin et le contrat'],
       where: 'Menu Mes demandes',
     },
     {
@@ -126,7 +126,7 @@ export const GUIDES: Record<Role, Guide[]> = {
       icon: FileText,
       title: 'Envoyer le rapport',
       text: 'Il permet à VOLTA de décider du niveau de l’engin.',
-      steps: ['Rédigez la conclusion', 'Envoyez : VOLTA est prévenu', 'Vous pouvez le corriger tant que la décision n’est pas prise'],
+      steps: ['Rédigez la conclusion', 'Envoyez : VOLTA est prévenu', 'Relisez-le dans l’historique : il ne se modifie plus'],
       where: 'En bas de la mission',
     },
     {
@@ -150,7 +150,7 @@ export const GUIDES: Record<Role, Guide[]> = {
       icon: Inbox,
       title: 'Demandes et commandes',
       text: 'Les huit parcours du site arrivent ici.',
-      steps: ['Ouvrez la demande et vérifiez le besoin', 'Fixez le prix ou consultez le fournisseur', 'Validez : contrat et bon de commande partent'],
+      steps: ['Ouvrez la demande et vérifiez le besoin', 'Fixez le prix ou consultez le fournisseur', 'Validez : contrat et expression du besoin partent'],
       where: 'Menu Demandes et commandes',
     },
     {

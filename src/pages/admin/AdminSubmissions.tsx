@@ -573,11 +573,6 @@ function DecisionBox({
       {commande && (
         <div className="mt-3">
           <PriceTable pricing={commande} />
-          <p className={`mt-2 text-xs font-semibold ${request.clientSignedAt ? 'text-emerald-700' : 'text-amber-700'}`}>
-            {request.clientSignedAt
-              ? `Bon de commande signé par le client le ${fmtDay(request.clientSignedAt)} · signé par VOLTA par défaut`
-              : 'Bon de commande pas encore signé par le client · signé par VOLTA par défaut'}
-          </p>
         </div>
       )}
 

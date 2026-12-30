@@ -135,13 +135,13 @@ public class ContractService {
         afterCommit(BookingContract.PUBLIC_REQUEST, requestId, null, null);
     }
 
-    /** Le client vient de passer commande : bon de commande à l'équipe et au client, après le commit. */
+    /** Le client vient de passer commande : expression du besoin à l'équipe et au client, après le commit. */
     public void publicRequestOrdered(String requestId) {
         Runnable job = () -> {
             try {
                 newTx.executeWithoutResult(s -> requests.findById(requestId).ifPresent(this::emailOrder));
             } catch (RuntimeException e) {
-                log.warn("Bon de commande {} non envoyé : {}", requestId, e.getClass().getSimpleName()
+                log.warn("Expression du besoin {} non envoyée : {}", requestId, e.getClass().getSimpleName()
                         + (e.getMessage() == null ? "" : " " + e.getMessage()));
             }
         };
@@ -157,15 +157,15 @@ public class ContractService {
         }
     }
 
-    /** Le bon de commande d'une demande commandée, généré à la volée. */
+    /** L'expression du besoin d'une demande commandée, généré à la volée. */
     public Pdf orderForm(PublicRequest r) {
-        return new Pdf("VOLTA-bon-de-commande-" + r.reference + ".pdf", BookingContractPdf.render(orderData(r)));
+        return new Pdf("VOLTA-expression-du-besoin-" + r.reference + ".pdf", BookingContractPdf.render(orderData(r)));
     }
 
     private ContractData orderData(PublicRequest r) {
         ContractData d = fromRequest(r).data;
-        d.title = "Bon de commande";
-        d.reference = "BC-" + r.reference;
+        d.title = "Expression du besoin";
+        d.reference = "EB-" + r.reference;
         if (r.orderedAt != null) {
             try {
                 d.issuedAt = Instant.parse(r.orderedAt);
@@ -178,21 +178,10 @@ public class ContractService {
         for (ContractData.Line l : lines) {
             if (!"Statut".equals(l.label())) d.details.add(l);
         }
-        boolean catalogue = r.unitPriceSnapshot != null && r.totalAmount != null;
-        boolean acceptee = r.rentalRequestId != null;
-        // VOLTA signe par défaut ; le client signe en cochant « J'accepte ».
-        d.voltaSignature = "Signé électroniquement pour VOLTA"
-                + (r.orderedAt == null ? "" : " — le " + Formats.dayTime(r.orderedAt));
-        if (r.clientSignedAt != null) {
-            d.clientSignature = "Signé électroniquement par " + r.clientSignedName
-                    + " — le " + Formats.dayTime(r.clientSignedAt) + ", case « J'accepte » cochée";
-        }
-        d.detail("Commande passée le", r.orderedAt == null ? null : Formats.dayTime(r.orderedAt))
-         .detail("Signature du client", r.clientSignedAt == null ? "En attente de validation par le client"
-                 : "Signé le " + Formats.dayTime(r.clientSignedAt))
-         .detail("Statut", !catalogue ? "Proposition acceptée, commande passée par le client"
-                 : acceptee ? "Commande au prix catalogue, acceptée par VOLTA"
-                 : "Commande au prix catalogue, en attente d'acceptation par VOLTA");
+        // Une expression du besoin ne se signe pas et n'attend aucune validation :
+        // seul le contrat se signe.
+        d.aSigner = false;
+        d.detail("Commande passée le", r.orderedAt == null ? null : Formats.dayTime(r.orderedAt));
         return d;
     }
 
@@ -207,7 +196,7 @@ public class ContractService {
                 "Suivre ma demande", b.clientUrl, b.consoleUrl, content -> {
                     if (d.amount != null) content.price(Formats.money(d.amount), d.amountNote);
                     for (ContractData.Line l : d.details) content.row(l.label(), l.value());
-                    content.row("Bon de commande", pdf.fileName() + " (joint)");
+                    content.row("Expression du besoin", pdf.fileName() + " (joint)");
                 }, acceptee ? "Commande acceptée" : "Commande reçue", List.of(new TransactionEmails.File(pdf.fileName(), pdf.bytes())));
         audit.record("ORDER_FORM_EMAILED", "REQUEST", r.id, r.reference, "client et équipe");
     }
@@ -302,7 +291,7 @@ public class ContractService {
             default -> "Demande " + c.sourceReference + " validée";
         };
         ContractData d = b.data;
-        // Une demande commandée part avec son bon de commande, dans le même message.
+        // Une demande commandée part avec son expression du besoin, dans le même message.
         List<TransactionEmails.File> pieces = new java.util.ArrayList<>(List.of(new TransactionEmails.File(fileName, pdf)));
         if (BookingContract.PUBLIC_REQUEST.equals(c.sourceType)) {
             requests.findById(c.sourceId).filter(r -> r.orderedAt != null).ifPresent(r -> {
@@ -318,7 +307,7 @@ public class ContractService {
                         if (!"Référence".equals(l.label())) content.row(l.label(), l.value());
                     }
                     for (TransactionEmails.File f : pieces) {
-                        content.row(f.name().startsWith("VOLTA-contrat") ? "Contrat" : "Bon de commande", f.name() + " (joint)");
+                        content.row(f.name().startsWith("VOLTA-contrat") ? "Contrat" : "Expression du besoin", f.name() + " (joint)");
                     }
                 }, title, pieces);
         c.emailedAt = Instant.now();

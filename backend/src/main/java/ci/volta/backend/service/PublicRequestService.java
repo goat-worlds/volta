@@ -117,7 +117,7 @@ public class PublicRequestService {
                             String managementMode,
                             /** ACCEPTED / REFUSED par le fournisseur, nul tant qu'il n'a pas répondu. */
                             String supplierDecision,
-                            /** Quand le client a signé son bon de commande ; nul sinon. */
+                            /** Quand le client a signé son expression du besoin ; nul sinon. */
                             String clientSignedAt,
                             /** Le calcul du prix proposé, une ligne par poste. */
                             String offerDetail) {
@@ -760,7 +760,7 @@ public class PublicRequestService {
                                 String orderedAt,
                                 /** Le prix figé d'une commande au catalogue ; nul sinon. */
                                 PriceBreakdown pricing,
-                                /** Quand le client a signé son bon de commande ; nul sinon. */
+                                /** Quand le client a signé son expression du besoin ; nul sinon. */
                                 String clientSignedAt,
                                 /** Le calcul du prix proposé, une ligne par poste. */
                                 String offerDetail,
@@ -1128,7 +1128,7 @@ public class PublicRequestService {
         }
         audit.record("REQUEST_" + target, "REQUEST", r.id, r.reference, "réponse du client");
         if (accepted && bookingContracts != null) {
-            // Un seul e-mail après le commit : contrat et bon de commande joints.
+            // Un seul e-mail après le commit : contrat et expression du besoin joints.
             bookingContracts.publicRequestValidated(r.id);
         } else if (!accepted && emails != null) {
             emails.requestDeclinedByClient(r, blank(motif) ? null : motif.trim());
@@ -1231,7 +1231,7 @@ public class PublicRequestService {
      * Le responsable ne chiffre rien : il dit oui ou non. Le prix reste celui
      * figé à la commande. Accepter ouvre la réservation, comme une proposition
      * acceptée par le client, et envoie au client la confirmation, son contrat
-     * et son bon de commande, tous au même montant.
+     * et son expression du besoin, tous au même montant.
      */
     @Transactional
     public AdminView acceptOrder(String id, String note) {
@@ -1295,53 +1295,17 @@ public class PublicRequestService {
         }
         audit.record("REQUEST_ORDER_ACCEPTED", "REQUEST", r.id, r.reference, String.valueOf(r.totalAmount));
         if (bookingContracts != null) {
-            // Contrat et bon de commande partent dans le même e-mail.
+            // Contrat et expression du besoin partent dans le même e-mail.
             bookingContracts.publicRequestValidated(r.id);
         }
         return AdminView.of(r);
     }
 
     /**
-     * Le client signe son bon de commande : il l'a consulté et coche
-     * « J'accepte ». La case cochée vaut signature pour cette commande ;
-     * VOLTA signe par défaut.
-     */
-    @Transactional
-    public MyRequestView signOrder(String id, boolean accepte, String ip) {
-        UserAccount me = currentUser.require();
-        PublicRequest r = load(id);
-        if (!appartientA(r, me)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette commande n'est pas la vôtre");
-        }
-        if (r.orderedAt == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Aucune commande à signer sur cette demande");
-        }
-        if (RequestWorkflow.CLOSED.equals(r.status)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette commande est refusée ou annulée");
-        }
-        if (r.clientSignedAt != null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce bon de commande est déjà signé");
-        }
-        if (!accepte) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cochez « J'accepte le bon de commande » pour le valider");
-        }
-        r.clientSignedAt = Instant.now().toString();
-        r.clientSignedName = blank(me.name) ? r.contactName : me.name;
-        r.clientSignedIp = ip;
-        trace(r, "Bon de commande signé par le client (case « J'accepte » cochée) — " + r.clientSignedName);
-        r = requests.save(r);
-        notify(CurrentUser.ROLE_ADMIN, "Bon de commande signé par le client — " + r.reference);
-        ecrireEquipe("Bon de commande signé par le client — " + r.reference, "/admin/demandes");
-        audit.record("ORDER_FORM_SIGNED", "REQUEST", r.id, r.reference, r.clientSignedName + " " + (ip == null ? "" : ip));
-        return MyRequestView.of(r, reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
-    }
-
-    /**
      * Le client passe commande, après avoir accepté la proposition.
      *
      * Accepter dit « ce prix me convient » ; commander dit « allez-y ». C'est
-     * la commande que l'équipe reçoit, avec son bon de commande en PDF, et
+     * la commande que l'équipe reçoit, avec son expression du besoin en PDF, et
      * c'est elle qui lance la prestation.
      */
     @Transactional
@@ -1371,7 +1335,7 @@ public class PublicRequestService {
         return MyRequestView.of(r, reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
     }
 
-    /** Le bon de commande, pour son client ou pour l'administration. */
+    /** L'expression du besoin, pour son client ou pour l'administration. */
     @Transactional(readOnly = true)
     public ci.volta.backend.contract.ContractService.Pdf orderForm(String id) {
         UserAccount me = currentUser.require();

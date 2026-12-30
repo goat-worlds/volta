@@ -273,4 +273,50 @@ class FournisseurTechnicienHttpTest {
         demarrer(m, techT).andExpect(status().isConflict());
         call(HttpMethod.PUT, "/api/inspections/" + m + "/checklist", techT, "[]").andExpect(status().isConflict());
     }
+
+    @Test
+    @DisplayName("De la candidature au rapport : le candidat devient technicien, transmet, relit et ne modifie plus")
+    void candidatureJusquAuRapport() throws Exception {
+        UserAccount candidat = account("CLIENT");
+        String candidatT = login(candidat.email, PASS);
+        String objet = "Candidature " + UUID.randomUUID();
+        call(HttpMethod.POST, "/api/public/requests", candidatT, "{\"kind\":\"SUPPORT\",\"intent\":\"JOIN_TECHNICAL_TEAM\",\"subject\":\""
+                + objet + "\",\"location\":\"Abidjan\",\"contact\":{\"name\":\"Candidat\",\"company\":\"\",\"phone\":\"0700000773\",\"email\":\""
+                + candidat.email + "\",\"city\":\"Abidjan\"},\"payload\":{\"trade\":\"Mécanicien\"},\"attachments\":[]}")
+                .andExpect(status().is2xxSuccessful());
+        java.util.List<String> ids = com.jayway.jsonpath.JsonPath.read(
+                text(call(HttpMethod.GET, "/api/admin/requests", adminT, null)), "$[?(@.subject=='" + objet + "')].id");
+        String dossier = "/api/admin/requests/" + ids.get(0);
+        String engin = soumis();
+        // Pas encore accepté : aucune mission possible.
+        call(HttpMethod.POST, "/api/inspections", adminT,
+                "{\"equipmentId\":\"" + engin + "\",\"technicalTeamId\":\"" + candidat.id + "\"}").andExpect(status().isBadRequest());
+        call(HttpMethod.POST, dossier + "/select", adminT, "{}").andExpect(status().isOk());
+        call(HttpMethod.POST, dossier + "/status", adminT, "{\"status\":\"VALIDATED\"}").andExpect(status().isOk());
+
+        String t = login(candidat.email, PASS);
+        String m = mission(engin, candidat);
+        prevenu(t, "Nouvelle mission assignée");
+        String base = "/api/inspections/" + m;
+        demarrer(m, t).andExpect(status().isOk());
+        call(HttpMethod.PUT, base + "/checklist", t, "[{\"section\":\"Moteur\",\"label\":\"Fuite\",\"result\":\"CONFORME\"}]").andExpect(status().isOk());
+        call(HttpMethod.PUT, base + "/findings", t, "{\"anomalies\":[\"Rayure\"]}").andExpect(status().isOk());
+        rapport(m, t, "CONFORME");
+        prevenu(adminT, "Rapport d'inspection transmis");
+
+        String corps = "{\"summary\":\"Autre\",\"checklist\":[{\"section\":\"Moteur\",\"label\":\"Fuite\",\"result\":\"NON_CONFORME\"}]}";
+        for (String jeton : java.util.List.of(t, adminT)) {
+            call(HttpMethod.PUT, base + "/report", jeton, corps).andExpect(status().is4xxClientError());
+            call(HttpMethod.PUT, base + "/checklist", jeton, "[]").andExpect(status().is4xxClientError());
+            call(HttpMethod.PUT, base + "/findings", jeton, "{\"anomalies\":[]}").andExpect(status().is4xxClientError());
+        }
+        call(HttpMethod.POST, base + "/report", t, corps).andExpect(status().isConflict());
+
+        // Décision prise : le rapport reste lisible par son auteur, et par lui seul parmi les techniciens.
+        call(HttpMethod.POST, "/api/equipment/" + engin + "/reference", adminT, "{\"level\":\"SILVER\"}").andExpect(status().isOk());
+        String lu = "$[?(@.inspectionId=='" + m + "')].summary";
+        call(HttpMethod.GET, "/api/reports", t, null).andExpect(jsonPath(lu).value("Vu"));
+        call(HttpMethod.GET, "/api/inspections", t, null).andExpect(jsonPath("$[?(@.id=='" + m + "')].anomalies[0]").value("Rayure"));
+        call(HttpMethod.GET, "/api/reports", techT, null).andExpect(jsonPath(lu).isEmpty());
+    }
 }
