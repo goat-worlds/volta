@@ -8,6 +8,7 @@ import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { PurchaseRequest } from '../../store/types'
 import { Card, CopyRef, EmptyState, LinkButton, PageTitle, fmtDay, fmtPrice } from '../../components/ui'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import ContractLink, { useContracts } from '../../components/contrat/ContractLink'
 import { PARCOURS_ACHAT, badgeDe } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
@@ -196,6 +197,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                       </button>
                     </>
                   )}
+                  <OrderFormLink requestId={r.id} reference={r.reference} market />
                   <ContractLink contract={contracts.get(r.id)} />
                   <Link
                     to={`/suivi?ref=${encodeURIComponent(r.reference)}`}

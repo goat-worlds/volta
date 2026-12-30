@@ -443,7 +443,9 @@ public class MarketService {
         r = purchases.save(r);
         notify(CurrentUser.ROLE_ADMIN, "Demande d'offre " + r.reference + " sur " + l.title);
         audit.record("PURCHASE_REQUESTED", "PURCHASE", r.id, r.reference, l.title);
-        if (transactionEmails != null) transactionEmails.marketReceived(r, l);
+        PurchaseRequest depot = r;
+        if (transactionEmails != null) transactionEmails.marketReceived(r, l, bookingContracts == null ? List.of()
+                : bookingContracts.besoinJoint(r.reference, () -> bookingContracts.purchaseNeed(depot)));
         return r;
     }
 

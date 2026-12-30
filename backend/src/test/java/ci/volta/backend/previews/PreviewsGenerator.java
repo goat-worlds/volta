@@ -197,7 +197,7 @@ class PreviewsGenerator {
                 AccountEmails.passwordChanged(u, Instant.parse("2026-12-15T14:05:00Z"), "Chrome sur Android"));
 
         // Demandes, réservations, Market (versions client et équipe).
-        emails.requestReceived(r);
+        emails.requestReceived(r, java.util.List.of());
         emails.requestQuoteSent(r);
         emails.requestDeclinedByClient(r, "Budget dépassé");
         emails.requestClosed(r, "Aucun engin disponible à ces dates", true);
@@ -206,7 +206,7 @@ class PreviewsGenerator {
         emails.rentalDeclined(loc, engin(), u);
         emails.rentalCancelled(loc, engin(), u, "Engin immobilisé pour panne");
         emails.rentalCompleted(loc, engin(), u);
-        emails.marketReceived(commande(), annonce());
+        emails.marketReceived(commande(), annonce(), java.util.List.of());
         emails.marketOffer(commande(), annonce());
         emails.marketClosed(commande(), annonce(), "Trouvé ailleurs", true);
 

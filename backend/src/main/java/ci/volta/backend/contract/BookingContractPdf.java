@@ -84,9 +84,11 @@ public final class BookingContractPdf {
             price(d);
             table(d.details);
             parties(d);
-            section("Conditions de paiement");
-            paragraph(d.paymentTerms, 10, regular, NAVY);
-            section("Conditions essentielles");
+            if (!blank(d.paymentTerms)) {
+                section("Conditions de paiement");
+                paragraph(d.paymentTerms, 10, regular, NAVY);
+            }
+            section(d.conditionsTitle);
             for (String c : d.conditions) bullet(c);
             if (d.aSigner) signatures(d);
             cs.close();

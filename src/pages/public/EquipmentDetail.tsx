@@ -406,7 +406,7 @@ export default function EquipmentDetail() {
               </span>
             </div>
             <div className="flex justify-center">
-              <OrderFormLink requestId={recu.id} reference={recu.reference} orderedAt={estimation ? recu.createdAt : null} />
+              <OrderFormLink requestId={recu.id} reference={recu.reference} demande={{ status: recu.status }} />
             </div>
             <Link
               to="/client"

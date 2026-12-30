@@ -102,8 +102,11 @@ Indiquez brièvement pourquoi (facultatif).`,
 
   // Un dossier fini passe dans l'historique, il ne disparaît pas.
   const fini = (d: MyRequestView) => d.status === 'DONE' || d.status === 'CLOSED'
+  // Un prix attend la réponse du client : ces demandes passent devant les autres.
+  const prixRecu = (d: MyRequestView) => d.status === 'QUOTE_SENT' && d.offerAmount != null
   const groupes = [
-    { titre: 'Mes demandes en cours', dossiers: parcours.filter((d) => !fini(d)) },
+    { titre: 'Prix reçus, à accepter ou refuser', dossiers: parcours.filter(prixRecu) },
+    { titre: 'Mes demandes en cours', dossiers: parcours.filter((d) => !fini(d) && !prixRecu(d)) },
     { titre: 'Historique', dossiers: parcours.filter(fini) },
   ]
 
@@ -170,17 +173,18 @@ Indiquez brièvement pourquoi (facultatif).`,
                         <PriceTable pricing={d.pricing} />
                       </div>
                     )}
-                    {d.offerAmount != null && !d.pricing && (
-                      <div className="mt-1 text-sm font-semibold text-btp-700">
-                        {fmtPrice(d.offerAmount)}
-                        {d.status === 'QUOTE_SENT' && (
-                          <span className="ml-2 text-xs font-medium text-slate-500">
-                            proposé par VOLTA
-                          </span>
+                    {prixRecu(d) ? (
+                      <div className="mt-2 rounded-lg border border-btp-200 bg-btp-50 px-4 py-3">
+                        <div className="text-xs font-semibold text-slate-600">Prix proposé par VOLTA</div>
+                        <div className="text-2xl font-bold text-btp-700">{fmtPrice(d.offerAmount ?? 0)}</div>
+                        {d.offerDetail && (
+                          <p className="mt-1 whitespace-pre-line text-xs text-slate-700">{d.offerDetail}</p>
                         )}
                       </div>
+                    ) : d.offerAmount != null && !d.pricing && (
+                      <div className="mt-1 text-sm font-semibold text-btp-700">{fmtPrice(d.offerAmount)}</div>
                     )}
-                    {d.offerDetail && (
+                    {d.offerDetail && !prixRecu(d) && (
                       <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{d.offerDetail}</p>
                     )}
                   </div>
@@ -188,7 +192,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                     {/* Les deux boutons n'existent qu'au moment où le dossier
                         attend le client : avant, il n'y a rien à accepter ;
                         après, la prestation court. */}
-                    {d.status === 'QUOTE_SENT' && d.offerAmount != null && (
+                    {prixRecu(d) && (
                       <>
                         <button
                           type="button"
@@ -223,7 +227,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                         Commande passée le {fmtDay(d.orderedAt)}
                       </span>
                     )}
-                    <OrderFormLink requestId={d.id} reference={d.reference} orderedAt={d.orderedAt} />
+                    <OrderFormLink requestId={d.id} reference={d.reference} demande={d} />
                     <ContractLink contract={contracts.get(d.id)} />
                     <LinkButton
                       to={`/suivi?ref=${encodeURIComponent(d.reference)}&token=${encodeURIComponent(d.trackingToken)}`}

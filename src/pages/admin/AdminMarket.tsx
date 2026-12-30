@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BadgeDollarSign, CheckCircle2, Eye, Pencil, Plus, Send, ShoppingBag, Star, Tag, Trash2, Undo2, XCircle } from 'lucide-react'
@@ -262,6 +263,7 @@ export default function AdminMarket() {
                       {r.message && <p className="mt-1 text-sm italic text-slate-500">« {r.message} »</p>}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
+                      <OrderFormLink requestId={r.id} reference={r.reference} market />
                       <ContractLink contract={contracts.get(r.id)} />
                       <Button size="sm" tone="secondary" onClick={() => setDetail(r)}>Suivi</Button>
                       {next && next !== 'CLOSED' && (

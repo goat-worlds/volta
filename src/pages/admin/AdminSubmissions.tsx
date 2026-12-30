@@ -313,7 +313,7 @@ export default function AdminSubmissions() {
                   </td>
                   <td data-label="Action" className="px-4 py-3 text-right">
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      <OrderFormLink requestId={r.id} reference={r.reference} orderedAt={r.orderedAt} />
+                      <OrderFormLink requestId={r.id} reference={r.reference} demande={r} />
                       <ContractLink contract={contracts.get(r.id)} />
                       <Button size="sm" onClick={() => setOpenId(r.id)}>
                         Ouvrir
@@ -629,9 +629,6 @@ function DecisionBox({
             {parFournisseur ? 'Accepter (VOLTA s’en charge)' : 'Accepter la commande'}
           </Button>
         )}
-        {commandeEnAttente && (
-          <OrderFormLink requestId={request.id} reference={request.reference} orderedAt={request.orderedAt} />
-        )}
         {aChiffrer && (
           <Button size="sm" disabled={busy} onClick={() => setOuvert('chiffrer')}>
             <Receipt size={14} />
@@ -643,9 +640,6 @@ function DecisionBox({
             <Send size={14} />
             {transmis ? 'Transmettre à un autre' : 'Transmettre au fournisseur'}
           </Button>
-        )}
-        {accepte && request.orderedAt && (
-          <OrderFormLink requestId={request.id} reference={request.reference} orderedAt={request.orderedAt} />
         )}
         {accepte && request.orderedAt && (
           <Button size="sm" tone="success" disabled={busy} onClick={() => void agir(() => startRequest(request.id))}>

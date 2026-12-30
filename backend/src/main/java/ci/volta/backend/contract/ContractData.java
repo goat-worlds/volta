@@ -47,6 +47,7 @@ public final class ContractData {
     public Long amount;
     public String amountNote;
     public String paymentTerms;
+    public String conditionsTitle = "Conditions essentielles";
     public final List<String> conditions = new ArrayList<>();
 
     public ContractData detail(String label, String value) {

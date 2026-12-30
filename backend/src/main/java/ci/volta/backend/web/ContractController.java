@@ -34,7 +34,16 @@ public class ContractController {
 
     @GetMapping("/contracts/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable String id) {
-        ContractService.Pdf pdf = contracts.download(id);
+        return fichier(contracts.download(id));
+    }
+
+    /** L'expression du besoin d'un achat Volta Market : son acheteur ou l'administration. */
+    @GetMapping("/market/requests/{id}/expression-du-besoin")
+    public ResponseEntity<byte[]> besoinMarket(@PathVariable String id) {
+        return fichier(contracts.downloadPurchaseNeed(id));
+    }
+
+    private static ResponseEntity<byte[]> fichier(ContractService.Pdf pdf) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()

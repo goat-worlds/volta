@@ -669,7 +669,9 @@ public class PublicRequestService {
         // Accusé de réception au déposant (même sans code de vérification) et
         // copie à l'équipe VOLTA, avec ses coordonnées et le lien vers la console.
         if (emails != null) {
-            emails.requestReceived(r);
+            PublicRequest depot = r;
+            emails.requestReceived(r, bookingContracts == null || !ci.volta.backend.contract.BesoinClient.existe(r)
+                    ? List.of() : bookingContracts.besoinJoint(r.reference, () -> bookingContracts.orderForm(depot)));
         } else {
             mail.alertTeam("Nouvelle demande " + r.reference, "Référence : " + r.reference + "\nObjet : " + r.subject);
         }
@@ -895,7 +897,9 @@ public class PublicRequestService {
             besoin.put("Référence", r.reference);
             besoin.put("Objet", r.subject);
             besoin.put("Lieu", r.location);
-            besoin.put("Durée", valeur(r, "duration"));
+            for (var l : ci.volta.backend.contract.BesoinClient.lignes(r)) {
+                if (!"Raison sociale".equals(l.label())) besoin.putIfAbsent(l.label(), l.value());
+            }
             emails.toUser("request.supplier", supplier, "Demande " + r.reference + " à chiffrer", "Demande à chiffrer",
                     "VOLTA vous confie une demande : proposez votre prix, ou refusez-la si vous ne pouvez pas l'honorer.",
                     besoin, "Répondre", "/supplier/demandes");
@@ -1335,20 +1339,25 @@ public class PublicRequestService {
         return MyRequestView.of(r, reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
     }
 
-    /** L'expression du besoin, pour son client ou pour l'administration. */
+    /**
+     * L'expression du besoin, de tout service et dès le dépôt : pour son client,
+     * pour l'administration, et sans identité pour le fournisseur consulté.
+     */
     @Transactional(readOnly = true)
     public ci.volta.backend.contract.ContractService.Pdf orderForm(String id) {
         UserAccount me = currentUser.require();
         PublicRequest r = load(id);
         boolean admin = currentUser.isAdmin();
-        if (!admin && !appartientA(r, me)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable");
+        boolean fournisseur = !admin && currentUser.isSupplier() && me.id.equals(r.supplierId);
+        if (!admin && !fournisseur && !appartientA(r, me)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Demande introuvable");
         }
-        if (r.orderedAt == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucune commande n'a été passée sur cette demande");
+        if (!ci.volta.backend.contract.BesoinClient.existe(r)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ce dossier n'a pas d'expression du besoin");
         }
-        audit.record("ORDER_FORM_DOWNLOADED", "REQUEST", r.id, r.reference, admin ? "administration" : "client");
-        return bookingContracts.orderForm(r);
+        audit.record("ORDER_FORM_DOWNLOADED", "REQUEST", r.id, r.reference,
+                admin ? "administration" : fournisseur ? "fournisseur" : "client");
+        return fournisseur ? bookingContracts.orderFormForSupplier(r) : bookingContracts.orderForm(r);
     }
 
     /**
@@ -1388,7 +1397,7 @@ public class PublicRequestService {
         String debut = valeur(r, "startDate");
         String fin = valeur(r, "endDate");
         reservation.startDate = blank(debut) ? today() : debut;
-        reservation.endDate = blank(fin) ? finSelonDuree(reservation.startDate, valeur(r, "duration")) : fin;
+        reservation.endDate = blank(fin) ? finSelonDuree(reservation.startDate, ci.volta.backend.contract.BesoinClient.duree(r)) : fin;
         reservation.location = blank(r.location) ? valeur(r, "siteLocation") : r.location;
 
         // Le prix accepté et la demande d'origine, pour que la réservation se

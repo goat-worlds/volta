@@ -64,7 +64,7 @@ import java.util.UUID;
 public class ContractService {
 
     private static final Logger log = LoggerFactory.getLogger(ContractService.class);
-    public static final String VERSION = "2026-12-a";
+    public static final String VERSION = "2026-12-b";
 
     private final BookingContractRepository contracts;
     private final PublicRequestRepository requests;
@@ -157,31 +157,91 @@ public class ContractService {
         }
     }
 
-    /** L'expression du besoin d'une demande commandée, généré à la volée. */
+    /** L'expression du besoin d'une demande, de tout service, générée à la volée dès le dépôt. */
     public Pdf orderForm(PublicRequest r) {
         return new Pdf("VOLTA-expression-du-besoin-" + r.reference + ".pdf", BookingContractPdf.render(orderData(r)));
     }
 
-    private ContractData orderData(PublicRequest r) {
-        ContractData d = fromRequest(r).data;
+    /** La même, pour le fournisseur consulté : le besoin entier, sans l'identité du client. */
+    public Pdf orderFormForSupplier(PublicRequest r) {
+        ContractData d = orderData(r);
+        d.clientName = "Client VOLTA";
+        d.clientCompany = d.clientPhone = d.clientEmail = d.clientCity = d.clientRccm = null;
+        d.details.removeIf(l -> "Raison sociale".equals(l.label()));
+        return new Pdf("VOLTA-expression-du-besoin-" + r.reference + ".pdf", BookingContractPdf.render(d));
+    }
+
+    /** L'expression du besoin d'un achat Volta Market. */
+    public Pdf purchaseNeed(PurchaseRequest p) {
+        ContractData d = fromPurchase(p).data;
+        boolean commandee = List.of("VALIDATED", "SOLD", "DELIVERED").contains(p.status == null ? "" : p.status);
+        enExpression(d, p.reference, p.createdAt, commandee);
+        d.detail("Lieu d'utilisation", p.usageLocation)
+         .detail("Message", p.message)
+         .detail("Demande déposée le", Formats.day(p.createdAt));
+        return new Pdf("VOLTA-expression-du-besoin-" + p.reference + ".pdf", BookingContractPdf.render(d));
+    }
+
+    /** Pour son acheteur ou pour l'administration. Un autre compte reçoit 404. */
+    public Pdf downloadPurchaseNeed(String id) {
+        UserAccount me = currentUser.require();
+        boolean admin = CurrentUser.ROLE_ADMIN.equals(me.role);
+        PurchaseRequest p = purchases.findById(id)
+                .filter(x -> admin || (x.clientId != null && x.clientId.equals(me.id)))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commande introuvable"));
+        audit.record("ORDER_FORM_DOWNLOADED", "PURCHASE", p.id, p.reference, admin ? "administration" : "client");
+        return purchaseNeed(p);
+    }
+
+    /** À joindre à un accusé de réception ; vide si le PDF échoue : le dépôt, lui, ne doit jamais échouer. */
+    public List<TransactionEmails.File> besoinJoint(String reference, java.util.function.Supplier<Pdf> pdf) {
+        try {
+            Pdf p = pdf.get();
+            return List.of(new TransactionEmails.File(p.fileName(), p.bytes()));
+        } catch (RuntimeException e) {
+            log.warn("Expression du besoin {} non générée : {}", reference, e.toString());
+            return List.of();
+        }
+    }
+
+    /**
+     * Fait d'un contrat une expression du besoin. Elle ne se signe pas et
+     * n'attend aucune validation. Tant que le client n'a pas accepté de prix,
+     * elle n'en porte aucun, ni aucune condition de contrat.
+     */
+    private static void enExpression(ContractData d, String reference, String date, boolean commandee) {
         d.title = "Expression du besoin";
-        d.reference = "EB-" + r.reference;
-        if (r.orderedAt != null) {
+        d.reference = "EB-" + reference;
+        d.aSigner = false;
+        d.details.removeIf(l -> "Statut".equals(l.label()) || (!commandee && "Détail du prix".equals(l.label())));
+        if (!blank(date)) {
             try {
-                d.issuedAt = Instant.parse(r.orderedAt);
+                d.issuedAt = date.length() > 10 ? Instant.parse(date)
+                        : LocalDate.parse(date).atStartOfDay(Formats.ZONE).toInstant();
             } catch (RuntimeException ignored) {
                 // Date illisible : celle du jour.
             }
         }
-        List<ContractData.Line> lines = new java.util.ArrayList<>(d.details);
-        d.details.clear();
-        for (ContractData.Line l : lines) {
-            if (!"Statut".equals(l.label())) d.details.add(l);
+        if (commandee) return;
+        d.amount = null;
+        d.paymentTerms = null;
+        d.conditionsTitle = "Et ensuite";
+        d.conditions.clear();
+        d.conditions.add("VOLTA étudie votre besoin et vous envoie une proposition de prix.");
+        d.conditions.add("Vous restez libre de l'accepter ou de la refuser : ce document ne vous engage pas.");
+        d.conditions.add("Si vous l'acceptez, VOLTA établit votre contrat. Seul le contrat se signe.");
+    }
+
+    private ContractData orderData(PublicRequest r) {
+        ContractData d = fromRequest(r).data;
+        boolean commandee = r.orderedAt != null;
+        enExpression(d, r.reference, commandee ? r.orderedAt : r.createdAt, commandee);
+        if (r.unitPriceSnapshot != null) {
+            // Le prix catalogue a son propre tableau ; le message du client, lui, manquait.
+            d.detail("Description du besoin", payload(r, "description"));
         }
-        // Une expression du besoin ne se signe pas et n'attend aucune validation :
-        // seul le contrat se signe.
-        d.aSigner = false;
-        d.detail("Commande passée le", r.orderedAt == null ? null : Formats.dayTime(r.orderedAt));
+        d.detail("Demande déposée le", commandee ? null : Formats.dayTime(r.createdAt));
+        d.detail("Commande passée le", commandee ? Formats.dayTime(r.orderedAt) : null);
         return d;
     }
 
@@ -291,13 +351,14 @@ public class ContractService {
             default -> "Demande " + c.sourceReference + " validée";
         };
         ContractData d = b.data;
-        // Une demande commandée part avec son expression du besoin, dans le même message.
+        // Demande ou achat : l'expression du besoin part avec le contrat, dans le même message.
         List<TransactionEmails.File> pieces = new java.util.ArrayList<>(List.of(new TransactionEmails.File(fileName, pdf)));
         if (BookingContract.PUBLIC_REQUEST.equals(c.sourceType)) {
-            requests.findById(c.sourceId).filter(r -> r.orderedAt != null).ifPresent(r -> {
-                Pdf bon = orderForm(r);
-                pieces.add(new TransactionEmails.File(bon.fileName(), bon.bytes()));
-            });
+            requests.findById(c.sourceId).filter(BesoinClient::existe).ifPresent(r ->
+                    pieces.addAll(besoinJoint(r.reference, () -> orderForm(r))));
+        } else if (BookingContract.PURCHASE.equals(c.sourceType)) {
+            purchases.findById(c.sourceId).ifPresent(p ->
+                    pieces.addAll(besoinJoint(p.reference, () -> purchaseNeed(p))));
         }
         emails.send("contract." + c.sourceType.toLowerCase(), subject, b.contact, "Suivre ma demande", b.clientUrl,
                 b.consoleUrl, content -> {
@@ -345,9 +406,23 @@ public class ContractService {
     }
 
     private void commonConditions(ContractData d, boolean sale) {
+        commonConditions(d, sale, null);
+    }
+
+    /** @param service la demande d'origine, quand elle porte sur autre chose qu'un engin ; {@code null} sinon */
+    private void commonConditions(ContractData d, boolean sale, PublicRequest service) {
+        boolean prestation = service != null && BesoinClient.prestation(service);
         d.conditions.add("Le prix, les dates et les conditions ci-dessus ne peuvent être modifiés que d'un commun accord écrit.");
-        d.conditions.add("Les frais de transport, de mobilisation, de carburant ou d'opérateur non mentionnés ci-dessus ne sont pas inclus.");
-        if (sale) {
+        d.conditions.add(prestation
+                ? "Les frais de déplacement, d'hébergement, de fournitures ou de pièces non mentionnés ci-dessus ne sont pas inclus."
+                : "Les frais de transport, de mobilisation, de carburant ou d'opérateur non mentionnés ci-dessus ne sont pas inclus.");
+        if (prestation) {
+            d.conditions.add("Le client donne accès au site et aux informations nécessaires à la prestation. "
+                    + "Il signale sans délai tout incident et formule ses réserves par écrit.");
+        } else if (service != null && "BUY_PARTS".equals(service.intent)) {
+            d.conditions.add("Le transfert de propriété intervient au paiement complet du prix, sauf accord écrit contraire. "
+                    + "Le client vérifie les pièces à la livraison et signale toute réserve par écrit.");
+        } else if (sale) {
             d.conditions.add("Le transfert de propriété intervient au paiement complet du prix, sauf accord écrit contraire. "
                     + "Le client vérifie l'engin à la livraison et signale toute réserve par écrit.");
         } else {
@@ -425,12 +500,11 @@ public class ContractService {
              .detail("Total commande", Formats.money(r.totalAmount))
              .detail("Statut", "Commande acceptée par VOLTA");
         } else {
-            d.detail("Quantité", payload(r, "quantity"))
-             .detail("Durée", payload(r, "duration"))
-             .detail("Détail du prix", r.offerDetail)
+            for (ContractData.Line l : BesoinClient.lignes(r)) d.detail(l.label(), l.value());
+            d.detail("Détail du prix", r.offerDetail)
              .detail("Statut", "Proposition acceptée par le client");
         }
-        commonConditions(d, sale);
+        commonConditions(d, sale, r);
         return new Built(d, r.clientId, contact(r), RequestEmails.trackingLink(site, r),
                 emails.consoleLink("/admin/demandes", r.reference));
     }

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Copy, LockKeyhole, PenLine, Phone, Send, 
 import type { Journey, FieldDef } from '../../lib/journeys'
 import { RequestVerification } from './RequestVerification'
 import EmailNotice from './EmailNotice'
+import OrderFormLink from '../contrat/OrderFormLink'
 import { createRequest, type RequestAttachmentInput, type RequestReceipt } from '../../services/requests'
 import { attachmentPayload, exportAttachment, importAttachment, parseAttachment } from '../../services/attachments'
 import { garderBrouillon, lireBrouillon, oublierBrouillon } from '../../lib/brouillon'
@@ -367,6 +368,17 @@ export default function JourneyForm({ journey }: { journey: Journey }) {
           <p className="mx-auto mt-3 max-w-md leading-relaxed text-papier-700">{journey.promise}</p>
 
           <EmailNotice email={values.contactEmail} className="mt-6" />
+
+          {/* Sans compte, le document arrive par e-mail : le téléchargement demande une session. */}
+          {currentUser && (
+            <div className="mt-4 flex justify-center">
+              <OrderFormLink
+                requestId={submitted.id}
+                reference={submitted.reference}
+                demande={{ intent: journey.intent, status: submitted.status }}
+              />
+            </div>
+          )}
 
           <div className="mt-6 rounded-xl bg-papier-100 px-5 py-4">
             <span className="text-xs font-semibold uppercase tracking-widest text-papier-600">

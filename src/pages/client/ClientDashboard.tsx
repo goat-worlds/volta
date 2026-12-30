@@ -9,7 +9,6 @@ import { lignesRecap, type LigneRecap } from '../../lib/recap'
 import BandeauNouveautes from '../../components/requests/BandeauNouveautes'
 import { useNouveautes } from '../../lib/nouveautes'
 import GuideCards from '../../components/GuideCards'
-import OrderFormLink from '../../components/contrat/OrderFormLink'
 
 /**
  * Tableau de bord client : le récapitulatif de ses devis et de ses commandes.
@@ -136,7 +135,6 @@ function Recap({ titre, vide, lignes, total = false }: { titre: string; vide: st
                 </td>
                 <td data-label="" className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                    {l.demande && <OrderFormLink requestId={l.id} reference={l.reference} orderedAt={l.demande.orderedAt} />}
                     <LinkButton to={l.lien} tone={l.aRepondre ? 'primary' : 'secondary'} size="sm">
                       {l.aRepondre ? 'Répondre' : 'Voir'}
                     </LinkButton>

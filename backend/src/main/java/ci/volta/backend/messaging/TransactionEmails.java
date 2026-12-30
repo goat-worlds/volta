@@ -229,7 +229,7 @@ public class TransactionEmails {
          .row("Engin", payload(r, "equipmentType"))
          .row("Quantité", payload(r, "quantity"))
          .row("Dates", Formats.period(payload(r, "startDate"), payload(r, "endDate")))
-         .row("Durée", payload(r, "duration"))
+         .row("Durée", ci.volta.backend.contract.BesoinClient.duree(r))
          .row("Lieu", r.location)
          .row("Statut", status);
     }
@@ -243,13 +243,21 @@ public class TransactionEmails {
         return RequestEmails.trackingLink(site, r);
     }
 
-    public void requestReceived(PublicRequest r) {
+    /** Une ligne par pièce jointe à l'accusé de réception. */
+    private static void besoinRow(EmailLayout.Content c, List<File> files) {
+        for (File f : files) c.row("Expression du besoin", f.name() + " (joint)");
+    }
+
+    public void requestReceived(PublicRequest r, List<File> files) {
         boolean commande = r.unitPriceSnapshot != null && r.totalAmount != null;
         send(commande ? "order.received" : "request.received",
                 "VOLTA | " + (commande ? "Nouvelle commande " : "Demande ") + r.reference + " reçue", Contact.of(r),
                 "Suivre ma demande", track(r), consoleLink("/admin/demandes", r.reference),
-                c -> requestRows(c, r, commande ? "Commande reçue, en attente d'acceptation par VOLTA" : "Reçue"),
-                commande ? "Nouvelle commande" : "Demande reçue", List.of());
+                c -> {
+                    requestRows(c, r, commande ? "Commande reçue, en attente d'acceptation par VOLTA" : "Reçue");
+                    besoinRow(c, files);
+                },
+                commande ? "Nouvelle commande" : "Demande reçue", files);
     }
 
     /** Commande transmise au fournisseur : le besoin et le prix figé, sans l'identité du client. */
@@ -387,13 +395,14 @@ public class TransactionEmails {
         return site + "/client/achats";
     }
 
-    public void marketReceived(PurchaseRequest p, SaleListing l) {
+    public void marketReceived(PurchaseRequest p, SaleListing l, List<File> files) {
         send("market.received", "VOLTA | Commande " + p.reference + " reçue", Contact.of(p),
                 "Suivre ma demande", purchasesLink(), consoleLink("/admin/market", p.reference),
                 c -> {
                     if (l != null) c.price(Formats.money(l.askingPrice), "Prix affiché");
                     marketRows(c, p, l, "Reçue");
-                }, "Demande d'achat reçue", List.of());
+                    besoinRow(c, files);
+                }, "Demande d'achat reçue", files);
     }
 
     public void marketOffer(PurchaseRequest p, SaleListing l) {

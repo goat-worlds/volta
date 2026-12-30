@@ -1,3 +1,4 @@
+import OrderFormLink from '../../components/contrat/OrderFormLink'
 import { useCallback, useEffect, useState } from 'react'
 import { Inbox } from 'lucide-react'
 import { formatFcfa } from '../../store/quotesClient'
@@ -117,6 +118,7 @@ export default function SupplierQuoteRequests() {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <OrderFormLink requestId={r.id} reference={r.reference} demande={r} />
                   {aConfirmer && (
                     <button
                       type="button"
