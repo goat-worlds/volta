@@ -288,6 +288,8 @@ class CommandePrixCatalogueHttpTest {
             String texte = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
             assertThat(texte).contains("Expression du besoin", "EB-")
                     .doesNotContainIgnoringCase("bon de commande")
+                    .contains("Cel : 05 00 98 13 13", "VOLTA by Génie Select")
+                    .doesNotContain("Génie Select Digital")
                     .doesNotContainIgnoringCase("signature")
                     .doesNotContain("Signé", "en attente d'acceptation");
         }

@@ -32,6 +32,9 @@ import java.util.TimeZone;
  */
 public final class BookingContractPdf {
 
+    /** Le nom sous lequel VOLTA signe le contrat, dans le cadre « Pour VOLTA ». */
+    private static final String SIGNATAIRE_VOLTA = "VOLTA by Génie Select";
+
     static final Color NAVY = new Color(0x0b, 0x1f, 0x3a);
     static final Color ORANGE = new Color(0xf9, 0x8a, 0x07);
     static final Color YELLOW = new Color(0xff, 0xd5, 0x00);
@@ -121,7 +124,7 @@ public final class BookingContractPdf {
                 f.moveTo(MARGIN, 44);
                 f.lineTo(W - MARGIN, 44);
                 f.stroke();
-                text(f, regular, 8, MUTED, MARGIN, 32, "05 00 98 13 13  ·  voltaci.com  ·  " + d.reference);
+                text(f, regular, 8, MUTED, MARGIN, 32, "Cel : 05 00 98 13 13  ·  voltaci.com  ·  " + d.reference);
                 String p = "Page " + (i + 1) + " / " + n;
                 text(f, regular, 8, MUTED, W - MARGIN - width(regular, 8, p), 32, p);
             }
@@ -263,7 +266,7 @@ public final class BookingContractPdf {
         float colW = (CONTENT_W - 16) / 2;
         String[][] cols = {
                 {"Le Client", blank(d.clientCompany) ? d.clientName : d.clientCompany},
-                {"Pour VOLTA", d.voltaName}};
+                {"Pour VOLTA", SIGNATAIRE_VOLTA}};
         for (int i = 0; i < 2; i++) {
             float x = MARGIN + i * (colW + 16);
             cs.setStrokingColor(BORDER);

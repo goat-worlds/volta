@@ -92,13 +92,13 @@ public class ContractService {
                            SaleListingRepository listings, EquipmentRepository equipments,
                            UserRepository users, TransactionEmails emails, AuditService audit,
                            CurrentUser currentUser, PlatformTransactionManager tx,
-                           @Value("${volta.contrat.partie:VOLTA by Génie Select Digital}") String voltaName,
+                           @Value("${volta.contrat.partie:VOLTA by Génie Select}") String voltaName,
                            @Value("${volta.societe.rccm:}") String voltaRccm,
                            @Value("${volta.societe.ncc:}") String voltaNcc,
                            @Value("${volta.societe.dirigeant:}") String voltaRepresentative,
                            @Value("${volta.societe.telephone:}") String voltaPhone,
                            @Value("${volta.brevo.sender-email:}") String voltaEmail,
-                           @Value("${volta.contrat.paiement:Selon les modalités de la proposition acceptée, sur facture émise par VOLTA by Génie Select Digital. Aucun paiement n'est dû avant réception de la facture.}") String paymentTerms,
+                           @Value("${volta.contrat.paiement:Selon les modalités de la proposition acceptée, sur facture émise par VOLTA by Génie Select. Aucun paiement n'est dû avant réception de la facture.}") String paymentTerms,
                            @Value("${volta.contrat.mention-prix:Montant convenu, en francs CFA. Taxes selon la proposition acceptée.}") String amountNote,
                            @Value("${volta.site-url:https://www.voltaci.com}") String site) {
         this.contracts = contracts;

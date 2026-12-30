@@ -158,13 +158,13 @@ class PreviewsGenerator {
         d.clientEmail = "awa.kone@exemple.ci";
         d.clientCity = "Abidjan";
         d.clientRccm = "CI-ABJ-2021-B-00000";
-        d.voltaName = "VOLTA by Génie Select Digital";
+        d.voltaName = "VOLTA by Génie Select";
         d.voltaPhone = "05 00 98 13 13";
         d.voltaEmail = "contact@voltaci.com";
         d.subject = "Location : Pelle Komatsu PC200";
         d.amount = 1_250_000L;
         d.amountNote = "250 000 FCFA par jour × 5 jours. Montant convenu, en francs CFA. Taxes selon la proposition acceptée.";
-        d.paymentTerms = "Selon les modalités de la proposition acceptée, sur facture émise par VOLTA by Génie Select Digital. "
+        d.paymentTerms = "Selon les modalités de la proposition acceptée, sur facture émise par VOLTA by Génie Select. "
                 + "Aucun paiement n'est dû avant réception de la facture.";
         d.detail("Référence", "RES-26-0107")
          .detail("Engin", "Pelle Komatsu PC200 — Komatsu PC200-8")
