@@ -3,26 +3,24 @@ import { attendFournisseur, attendVolta, type AdminRequestView, type MyRequestVi
 import { useMemo } from 'react'
 import { estOuverte } from '../lib/inspections'
 import { dossierAVerifier } from '../lib/dossiers'
-import { useNouveautes } from '../lib/nouveautes'
+import { etatDe, useNouveautes } from '../lib/nouveautes'
+import { usePastilles, type Attentes } from '../lib/pastillesVues'
 import { useStore } from './StoreContext'
-import type { PurchaseRequest, Role, User } from './types'
+import { achatAttendVolta } from '../services/market'
+import type { PurchaseRequest, Role, SaleListing, User } from './types'
 
 /**
  * Ce qui attend l'utilisateur, rubrique par rubrique.
  *
- * Un compteur global de notifications dit qu'il s'est passé quelque chose, pas
- * ce qu'il reste à faire ni où. Les pastilles de la navigation comptent le
- * travail réellement en attente dans chaque rubrique — les engins à assigner,
- * les rapports à trancher, les devis à chiffrer — et retombent d'elles-mêmes
- * quand ce travail est fait, sans qu'on ait à « marquer comme lu ».
- *
- * Les notifications gardent leur propre pastille : elles disent ce qui vient
- * d'arriver, les rubriques disent ce qui reste ouvert. Les deux ne se
- * remplacent pas.
+ * Les pastilles de la navigation comptent, rubrique par rubrique, ce qui attend
+ * et que l'utilisateur n'a pas encore vu. Ouvrir la rubrique les éteint ; elles
+ * reviennent pour un nouvel élément ou un changement d'état. Elles comptaient
+ * avant tout le travail en attente, lu ou non : on ouvrait, on lisait, et la
+ * pastille restait.
  *
  * @returns un compte par chemin de navigation ; zéro ou absent n'affiche rien.
  */
-export function useShellBadges(role: Role): Record<string, number> {
+export function useShellBadges(role: Role, chemin: string): Record<string, number> {
   const {
     currentUser, equipment, inspections, users,
   } = useStore()
@@ -35,51 +33,75 @@ export function useShellBadges(role: Role): Record<string, number> {
   )
   const { data: demandesClient } = useLiveResource<MyRequestView[]>(role === 'CLIENT' ? '/requests/mine' : null)
   const { data: achatsClient } = useLiveResource<PurchaseRequest[]>(role === 'CLIENT' ? '/market/requests/mine' : null)
+  // Volta Market : annonces et demandes d'achat, pour VOLTA et pour le vendeur.
+  const surMarket = role === 'ADMIN' || role === 'SUPPLIER'
+  const { data: annonces } = useLiveResource<SaleListing[]>(surMarket ? '/market/listings/mine' : null)
+  const { data: achats } = useLiveResource<PurchaseRequest[]>(surMarket ? '/market/requests' : null)
   const { nouveaux: demandesNouvelles } = useNouveautes('demandes', currentUser?.id, demandesClient)
   const { nouveaux: achatsNouveaux } = useNouveautes('achats', currentUser?.id, achatsClient)
 
-  return useMemo(() => {
-    const counts: Record<string, number> = {}
+  const attentes = useMemo(() => {
+    const a: Attentes = {}
     const me = currentUser?.id
-    if (!me) return counts
+    if (!me) return a
 
     if (role === 'SUPPLIER') {
-      const mine = equipment.filter((e) => e.supplierId === me)
-      counts['/supplier/equipment'] = mine.filter(
-        (e) => e.status === 'DRAFT' || e.status === 'CORRECTIONS_REQUESTED',
-      ).length
+      a['/supplier/equipment'] = equipment
+        .filter((e) => e.supplierId === me && (e.status === 'DRAFT' || e.status === 'CORRECTIONS_REQUESTED'))
+        .map(cle)
       // Les demandes auxquelles ce fournisseur n'a pas encore répondu.
-      counts['/supplier/demandes'] = (demandesFournisseur ?? []).filter(attendFournisseur).length
+      a['/supplier/demandes'] = demandesFournisseur && demandesFournisseur.filter(attendFournisseur).map(cleDemande)
+      // Annonces renvoyées à corriger, et ventes dont VOLTA vérifie la disponibilité.
+      a['/supplier/vendre'] = annonces && achats && [
+        ...annonces.filter((l) => l.status === 'REJECTED').map(cle),
+        ...achats.filter((r) => r.status === 'AVAILABILITY_CHECK').map(cleAchat),
+      ]
     }
 
     if (role === 'TECHNICAL') {
-      // Une mission compte tant que son rapport n'est pas parti.
-      counts['/technical/missions'] = inspections.filter(
-        (i) => i.technicalTeamId === me && estOuverte(i),
-      ).length
+      // Une mission compte tant que son rapport n'est pas parti. Sans l'état :
+      // la démarrer soi-même n'est pas une nouvelle.
+      a['/technical/missions'] = inspections
+        .filter((i) => i.technicalTeamId === me && estOuverte(i))
+        .map((i) => i.id)
     }
 
     if (role === 'ADMIN') {
       // À confier, à trancher, ou bloquées chez un technicien suspendu.
       const suspendus = new Set(users.filter((u) => u.suspendedAt).map((u) => u.id))
-      counts['/admin/inspections'] =
-        equipment.filter((e) => e.status === 'SUBMITTED' || e.status === 'PENDING_ADMIN_REVIEW').length
-        + inspections.filter((i) => estOuverte(i) && suspendus.has(i.technicalTeamId)).length
-      counts['/admin/entreprises'] = (dossiers ?? []).filter(dossierAVerifier).length
-      counts['/admin/demandes'] = (demandesAdmin ?? []).filter(attendVolta).length
+      a['/admin/inspections'] = [
+        ...equipment.filter((e) => e.status === 'SUBMITTED' || e.status === 'PENDING_ADMIN_REVIEW').map(cle),
+        ...inspections
+          .filter((i) => estOuverte(i) && suspendus.has(i.technicalTeamId))
+          .map((i) => `${i.id}|${i.technicalTeamId}`),
+      ]
+      a['/admin/entreprises'] = dossiers && dossiers.filter(dossierAVerifier).map((u) => `${u.id}|${u.rccm}|${u.dfe}`)
+      // Référencé mais pas encore publié : il ne manque qu'un clic.
+      a['/admin/equipment'] = equipment.filter((e) => e.status === 'REFERENCED').map(cle)
+      a['/admin/market'] = annonces && achats && [
+        ...annonces.filter((l) => l.status === 'SUBMITTED').map(cle),
+        ...achats.filter(achatAttendVolta).map(cleAchat),
+      ]
+      a['/admin/demandes'] = demandesAdmin && demandesAdmin.filter(attendVolta).map(cleDemande)
     }
 
     if (role === 'CLIENT') {
       // Ce qui a bougé depuis sa dernière visite, et les prix qui attendent sa réponse.
-      counts['/client/demandes'] = (demandesClient ?? []).filter(
-        (r) => r.status === 'QUOTE_SENT' || demandesNouvelles.has(r.id),
-      ).length
-      counts['/client/achats'] = (achatsClient ?? []).filter(
-        (p) => ((p.status === 'OFFER' || p.status === 'NEGOTIATION') && p.offerAmount != null) || achatsNouveaux.has(p.id),
-      ).length
+      a['/client/demandes'] = demandesClient && demandesClient
+        .filter((r) => r.status === 'QUOTE_SENT' || demandesNouvelles.has(r.id))
+        .map((r) => `${r.id}|${etatDe(r)}`)
+      a['/client/achats'] = achatsClient && achatsClient
+        .filter((p) => ((p.status === 'OFFER' || p.status === 'NEGOTIATION') && p.offerAmount != null) || achatsNouveaux.has(p.id))
+        .map((p) => `${p.id}|${etatDe(p)}`)
     }
 
-    return counts
+    return a
   }, [role, currentUser?.id, equipment, inspections, users, dossiers,
-      demandesAdmin, demandesFournisseur, demandesClient, achatsClient, demandesNouvelles, achatsNouveaux])
+      demandesAdmin, demandesFournisseur, demandesClient, achatsClient, annonces, achats, demandesNouvelles, achatsNouveaux])
+
+  return usePastilles(currentUser?.id, attentes, chemin)
 }
+
+const cle = (x: { id: string; status: string }) => `${x.id}|${x.status}`
+const cleDemande = (r: AdminRequestView) => `${r.id}|${r.status}|${r.supplierDecision ?? ''}`
+const cleAchat = (p: PurchaseRequest) => `${p.id}|${p.status}|${p.offerAmount ?? ''}`

@@ -3,7 +3,7 @@ import { ArrowRight, Clock, MapPin, Star } from 'lucide-react'
 import type { PublicListing } from '../../store/types'
 import { LISTING_CONDITION } from '../../lib/statuses'
 import { listingPath } from '../../services/market'
-import { fmtPrice } from '../ui'
+import { LevelBadge, fmtPrice } from '../ui'
 
 /**
  * Carte d'annonce Volta Market.
@@ -47,6 +47,7 @@ export default function ListingCard({
           >
             {LISTING_CONDITION[listing.condition]}
           </span>
+          <LevelBadge level={listing.level ?? null} />
           {listing.featured && (
             <span className="inline-flex items-center gap-1 rounded-full bg-btp-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white sm:px-2.5 sm:py-1 sm:text-[11px]">
               <Star size={11} fill="currentColor" />

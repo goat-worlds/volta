@@ -20,6 +20,7 @@ import TechnicalSpecs from '../../components/equipment/TechnicalSpecs'
 import EquipmentReviews from '../../components/equipment/EquipmentReviews'
 import LikeButton from '../../components/equipment/LikeButton'
 import { lienWhatsapp } from '../../lib/whatsapp'
+import { KM_MAX, MINIMUM_HORS_ABIDJAN, estPorteChar, prixTransport, uniteDuPrix } from '../../lib/porteChar'
 
 export default function EquipmentDetail() {
   const { id } = useParams()
@@ -43,6 +44,9 @@ export default function EquipmentDetail() {
     startDate: '',
     endDate: '',
     quantity: 1,
+    villeDepart: '',
+    villeArrivee: '',
+    km: '',
     message: '',
     contactName: '',
     contactPhone: '',
@@ -92,6 +96,8 @@ export default function EquipmentDetail() {
   }
 
   const cat = categories.find((c) => c.id === eq.categoryId)
+  /** Porte-char : prix au kilomètre, le client donne son trajet. */
+  const auKm = estPorteChar(eq.categoryId)
 
   /**
    * Un compte est exigé pour ENVOYER une demande de prix, pas pour la remplir.
@@ -128,7 +134,7 @@ export default function EquipmentDetail() {
         kind: 'RENTAL',
         intent: 'RENT_EQUIPMENT',
         subject: `Location — ${eq.name}`,
-        location: eq.location,
+        location: auKm ? `${form.villeDepart} — ${form.villeArrivee}` : eq.location,
         contact: {
           name: form.contactName,
           phone: form.contactPhone,
@@ -144,7 +150,8 @@ export default function EquipmentDetail() {
           brandModel: `${eq.brand} ${eq.model}`,
           quantity: String(form.quantity),
           startDate: form.startDate,
-          endDate: form.endDate,
+          endDate: auKm ? form.startDate : form.endDate,
+          ...(auKm ? { villeDepart: form.villeDepart, villeArrivee: form.villeArrivee, km: form.km } : {}),
           description: form.message,
         },
       })
@@ -187,6 +194,11 @@ export default function EquipmentDetail() {
    * Nul tant que la période n'est pas complète ou cohérente.
    */
   const estimation = (() => {
+    if (auKm) {
+      const quantite = Math.max(1, form.quantity)
+      const p = prixTransport(eq.pricePerDay, Number(form.km), quantite, form.villeDepart, form.villeArrivee)
+      return p && { jours: 1, heures: null, quantite, ...p }
+    }
     const debut = Date.parse(form.startDate)
     const fin = Date.parse(form.endDate)
     if (Number.isNaN(debut) || Number.isNaN(fin) || fin < debut) return null
@@ -204,7 +216,7 @@ export default function EquipmentDetail() {
        manquent, sinon le message s'ouvre sur une répétition. */
     objet: eq.name.includes(eq.model) ? eq.name : `${eq.name} — ${eq.brand} ${eq.model}`,
     reference: eq.reference,
-    precision: `Tarif affiché : ${fmtPrice(eq.pricePerDay)} / heure`,
+    precision: `Tarif affiché : ${fmtPrice(eq.pricePerDay)} / ${uniteDuPrix(eq.categoryId)}`,
   })
 
   return (
@@ -257,10 +269,12 @@ export default function EquipmentDetail() {
               Il est copié dans la commande au moment où le client la passe. */}
           <div className="mt-3">
             <div className="text-2xl font-bold text-blue-700">
-              {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ heure</span>
+              {fmtPrice(eq.pricePerDay)} <span className="text-base font-semibold">/ {uniteDuPrix(eq.categoryId)}</span>
             </div>
             <p className="mt-0.5 text-xs text-papier-600">
-              Prix ferme : le total est calculé automatiquement sur vos dates, à 8 h par jour.
+              {auKm
+                ? `Le total est calculé sur vos kilomètres. Minimum ${fmtPrice(MINIMUM_HORS_ABIDJAN)} hors d’Abidjan.`
+                : 'Prix ferme : le total est calculé automatiquement sur vos dates, à 8 h par jour.'}
             </p>
           </div>
 
@@ -337,7 +351,7 @@ export default function EquipmentDetail() {
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-3 font-semibold text-white transition hover:bg-blue-700"
             >
               <CalendarCheck size={17} aria-hidden />
-              Commander — choisir mes dates
+              {auKm ? 'Commander — calculer mon trajet' : 'Commander — choisir mes dates'}
             </button>
             <a
               href={lienWa}
@@ -349,7 +363,7 @@ export default function EquipmentDetail() {
               Écrire sur WhatsApp
             </a>
             <p className="text-center text-xs text-papier-600">
-              Choisissez vos dates : le total s’affiche avant l’envoi, VOLTA confirme la commande.
+              {auKm ? 'Indiquez votre trajet' : 'Choisissez vos dates'} : le total s’affiche avant l’envoi, VOLTA confirme la commande.
             </p>
           </div>
         </div>
@@ -412,15 +426,29 @@ export default function EquipmentDetail() {
         ) : (
         <form onSubmit={submit} className="grid gap-3">
           <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-            Choisissez vos dates : le total est calculé au prix du catalogue. VOLTA confirme ensuite votre commande.
+            {auKm ? 'Indiquez votre trajet' : 'Choisissez vos dates'} : le total est calculé au prix du catalogue. VOLTA confirme ensuite votre commande.
           </p>
           {/* Le calendrier ne propose pas le passé, et la fin ne précède pas
               le début : une période impossible part sinon au serveur, qui la
               refuse — après que le visiteur a tout rempli. */}
+          {auKm && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-depart">Lieu de départ *</label>
+                <VilleInput id="devis-depart" required className={input} value={form.villeDepart}
+                  onChange={(villeDepart) => setForm((f) => ({ ...f, villeDepart }))} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-arrivee">Lieu d’arrivée *</label>
+                <VilleInput id="devis-arrivee" required className={input} value={form.villeArrivee}
+                  onChange={(villeArrivee) => setForm((f) => ({ ...f, villeArrivee }))} />
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-debut">
-                Date de début *
+                {auKm ? 'Date du transport *' : 'Date de début *'}
               </label>
               <input
                 id="devis-debut"
@@ -432,6 +460,13 @@ export default function EquipmentDetail() {
                 onChange={(e) => setForm({ ...form, startDate: e.target.value })}
               />
             </div>
+            {auKm ? (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-km">Kilomètres du trajet *</label>
+                <input id="devis-km" required type="number" inputMode="numeric" min={1} max={KM_MAX} step={1} placeholder="ex : 350"
+                  className={input} value={form.km} onChange={(e) => setForm({ ...form, km: e.target.value })} />
+              </div>
+            ) : (
             <div>
               <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-fin">
                 Date de fin *
@@ -446,6 +481,7 @@ export default function EquipmentDetail() {
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })}
               />
             </div>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-papier-600" htmlFor="devis-quantite">
@@ -466,7 +502,8 @@ export default function EquipmentDetail() {
             <PriceTable
               pricing={{
                 unitPrice: eq.pricePerDay,
-                unit: 'HOUR',
+                unit: auKm ? 'KM' : 'HOUR',
+                distanceKm: auKm ? Number(form.km) : null,
                 durationDays: estimation.jours,
                 durationHours: estimation.heures,
                 quantity: estimation.quantite,

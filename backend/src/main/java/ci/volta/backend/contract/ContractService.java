@@ -404,7 +404,20 @@ public class ContractService {
          .detail("Engin", e != null ? e.name : !blank(payload(r, "equipmentName")) ? payload(r, "equipmentName") : payload(r, "equipmentType"))
          .detail("Dates", Formats.period(payload(r, "startDate"), payload(r, "endDate")))
          .detail("Lieu", r.location);
-        if (catalogue) {
+        if (catalogue && ci.volta.backend.domain.TarifPorteChar.UNITE_KM.equals(r.priceUnit)) {
+            d.amount = r.totalAmount;
+            d.amountNote = Formats.money(r.unitPriceSnapshot) + " par km × " + r.distanceKm + " km"
+                    + (r.orderQuantity > 1 ? " × " + r.orderQuantity + " engins" : "")
+                    + (r.extraFees > 0 ? ", porté au minimum hors Abidjan" : "")
+                    + " — prix catalogue figé à la commande";
+            d.detail("Prix par km", Formats.money(r.unitPriceSnapshot))
+             .detail("Distance", r.distanceKm + " km")
+             .detail("Quantité", String.valueOf(r.orderQuantity))
+             .detail("Sous-total", Formats.money(r.subtotalAmount))
+             .detail("Complément, minimum hors Abidjan", r.extraFees > 0 ? Formats.money(r.extraFees) : null)
+             .detail("Total commande", Formats.money(r.totalAmount))
+             .detail("Statut", "Commande acceptée par VOLTA");
+        } else if (catalogue) {
             // Le prix figé à la commande, jamais celui du catalogue d'aujourd'hui.
             int jours = r.durationDays == null ? 1 : r.durationDays;
             boolean heure = "HOUR".equals(r.priceUnit) && r.durationHours != null;
@@ -452,7 +465,7 @@ public class ContractService {
         if (price != null) {
             d.amount = price;
             if (!blank(note)) d.amountNote = note + ". " + amountNote;
-        } else if (e != null && e.pricePerDay > 0) {
+        } else if (e != null && e.pricePerDay > 0 && !ci.volta.backend.domain.TarifPorteChar.concerne(e.categoryId)) {
             d.amount = e.pricePerDay * days;
             d.amountNote = Formats.money(e.pricePerDay) + " par jour × " + days + (days > 1 ? " jours" : " jour")
                     + ". " + amountNote;

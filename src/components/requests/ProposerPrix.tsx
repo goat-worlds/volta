@@ -30,7 +30,7 @@ export default function ProposerPrix({
     () => lignes.reduce((s, l) => s + totalLigne(l, j), 0) + (Number(frais) || 0),
     [lignes, j, frais],
   )
-  const manque = lignes.some((l) => !l.facultative && Number(l.quantite) > 0 && !(Number(l.prix) > 0))
+  const manque = lignes.some((l) => !l.facultative && Number(l.quantite) > 0 && (!(Number(l.prix) > 0) || (l.unite === 'km' && !(Number(l.km) > 0))))
   const modifier = (i: number, maj: Partial<Ligne>) =>
     setLignes((ls) => ls.map((l, k) => (k === i ? { ...l, ...maj } : l)))
   const titre = 'mb-1 block text-xs font-medium text-slate-500'
@@ -56,6 +56,13 @@ export default function ProposerPrix({
                 {l.facultative && ' — facultatif'}
               </span>
               <Stepper label={`prix, ${l.label}`} min={0} max={9_999_999_999} step={1000} value={l.prix} onChange={(prix) => modifier(i, { prix, source: undefined })} />
+              {l.unite === 'km' && (
+                <div className="mt-3">
+                  <span className={titre}>Kilomètres du trajet</span>
+                  <Stepper label={`kilomètres, ${l.label}`} max={5000} step={10} value={l.km ?? ''} onChange={(km) => modifier(i, { km })} />
+                  <p className="mt-1 text-xs text-slate-500">Minimum 250 000 FCFA hors d’Abidjan.</p>
+                </div>
+              )}
               {l.source && <p className="mt-1 text-xs text-emerald-700">{l.source}</p>}
             </div>
           </div>
@@ -81,7 +88,7 @@ export default function ProposerPrix({
         <span className="text-sm font-semibold text-acier-900">Total proposé au client</span>
         <span className="text-lg font-bold text-btp-700" data-testid="total-propose">{fmtPrice(total)}</span>
       </div>
-      {manque && <p className="text-xs text-amber-800">Indiquez le prix de chaque ligne, ou mettez sa quantité à 0.</p>}
+      {manque && <p className="text-xs text-amber-800">Indiquez le prix (et les kilomètres) de chaque ligne, ou mettez sa quantité à 0.</p>}
 
       <div className="flex justify-end gap-2">
         {onAnnuler && (

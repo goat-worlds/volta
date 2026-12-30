@@ -5,6 +5,7 @@ import { journeyFor } from './journeys'
 /** Champs retirés des formulaires, encore présents dans les demandes déjà déposées. */
 const ANCIENS: Record<string, string> = {
   category: 'Catégorie', urgency: 'Urgence', duree: 'Durée',
+  villeDepart: 'Départ', villeArrivee: 'Arrivée', km: 'Kilomètres',
   duration: 'Durée', quantity: 'Quantité', hours: 'Heures', equipmentName: 'Engin', message: 'Message',
 }
 

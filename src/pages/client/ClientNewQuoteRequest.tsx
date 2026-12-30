@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Send, AlertCircle, Loader2 } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { createRequest, type RequestReceipt } from '../../services/requests'
 import { RequestVerification } from '../../components/requests/RequestVerification'
 import { Card, PageTitle } from '../../components/ui'
+import { estPorteChar } from '../../lib/porteChar'
 
 /**
  * Demande de devis.
@@ -100,6 +101,11 @@ export default function ClientNewQuoteRequest() {
 
   const inputClass =
     'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 transition focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500'
+
+  // Un porte-char se chiffre au kilomètre : sa fiche demande le trajet.
+  if (estPorteChar(equipment.find((e) => e.id === equipmentId)?.categoryId)) {
+    return <Navigate to={`/client/equipment/${equipmentId}`} replace />
+  }
 
   if (pending) {
     return (

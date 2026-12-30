@@ -127,8 +127,10 @@ function Bloc({ entite }: { entite: Entite }) {
     nom,
     valeur: (data ?? []).filter((x) => x[entite.champ ?? 'status'] === cle).length,
   }))
+  const presents = new Set((data ?? []).map((x) => x.id))
   const changements = (journal ?? [])
-    .filter((e) => entite.types.includes(e.entityType) && libelleAction(entite, e.action))
+    // Le journal garde tout ; ici, seuls les dossiers encore présents comptent.
+    .filter((e) => entite.types.includes(e.entityType) && presents.has(e.entityId) && libelleAction(entite, e.action))
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 8)
 

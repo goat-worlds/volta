@@ -190,7 +190,7 @@ export default function SupplierQuoteRequests() {
                   avant, il n'y a rien à prouver. */}
               {(enCours || r.status === 'DONE') && (
                 <div className="mt-3">
-                  <ProofPanel requestId={r.id} peutDeposer />
+                  <ProofPanel requestId={r.id} peutDeposer={enCours} exigence={enCours ? 'facultative' : 'close'} />
                 </div>
               )}
             </Card>

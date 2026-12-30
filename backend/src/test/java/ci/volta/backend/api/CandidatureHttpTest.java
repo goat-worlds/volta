@@ -207,4 +207,26 @@ class CandidatureHttpTest {
         assertThat(recus(email)).hasSize(3);
         assertThat(recus(email).get(1)).contains("suspendu");
     }
+
+    @Test
+    @DisplayName("clôturée par VOLTA : le client garde sa dernière étape, l'entretien et les réponses datées, sans note interne")
+    void clotureGardeLeDernierStatut() throws Exception {
+        // Un autre dossier : le compte reste client et garde son espace.
+        deposer(clientT, client.email, "TRAIN_TEAM");
+        String id = deposer(clientT, client.email, "JOIN_TECHNICAL_TEAM");
+        call(HttpMethod.POST, "/api/admin/requests/" + id + "/meeting", adminT,
+                "{\"meetingAt\":\"25 janvier à 12 h\",\"meetingNote\":\"Angré\"}").andExpect(status().isOk());
+        accepter(id);
+        String clore = "/api/admin/requests/" + id + "/status";
+        call(HttpMethod.POST, clore, adminT, "{\"status\":\"CLOSED\",\"notes\":\"NOTE-INTERNE\"}").andExpect(status().isOk());
+        String json = text(call(HttpMethod.GET, "/api/requests/mine", clientT, null).andExpect(status().isOk()));
+        String moi = "$[?(@.id=='" + id + "')]";
+        var lu = com.jayway.jsonpath.JsonPath.parse(json);
+        assertThat(lu.<java.util.List<String>>read(moi + ".status")).containsExactly("CLOSED");
+        assertThat(lu.<java.util.List<String>>read(moi + ".statusBeforeClosing")).containsExactly("VALIDATED");
+        assertThat(lu.<java.util.List<String>>read(moi + ".meetingAt")).containsExactly("25 janvier à 12 h");
+        assertThat(lu.<java.util.List<String>>read(moi + ".reponses[*].action"))
+                .containsExactly("REQUEST_RECEIVED", "REQUEST_MEETING", "REQUEST_VALIDATED", "REQUEST_CLOSED");
+        assertThat(json).doesNotContain("NOTE-INTERNE").doesNotContain(admin.id).doesNotContain(admin.email);
+    }
 }

@@ -266,3 +266,22 @@ export function badgeDe(etat: string, parcours: Parcours = PARCOURS_DEMANDE) {
   const statut = parcours.statut(etat)
   return { statut, libelle: STATUT_LIBELLE[statut], classe: STATUT_STYLE[statut] }
 }
+
+interface DossierClos {
+  status: string
+  intent?: string | null
+  statusBeforeClosing?: string | null
+}
+
+/** L'état à montrer au client : clôturé par VOLTA, un dossier garde sa dernière étape. */
+export function dernierEtat(d: DossierClos): string {
+  return d.status === 'CLOSED' && d.statusBeforeClosing ? d.statusBeforeClosing : d.status
+}
+
+/** Le badge du client : « Candidature acceptée · dossier clôturé » plutôt que « Annulée ». */
+export function libelleClient(d: DossierClos): string {
+  const parcours = parcoursPour(d.intent)
+  const etat = dernierEtat(d)
+  if (etat === d.status) return badgeDe(d.status, parcours).libelle
+  return `${parcours.etapes[parcours.etape(etat) - 1]} · dossier clôturé`
+}

@@ -6,7 +6,7 @@ import { ArrowRight, BadgeDollarSign, CheckCircle2, Eye, Pencil, Plus, Send, Sho
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
-import { Button, Card, EmptyState, LiveBadge, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
+import { Button, Card, EmptyState, LevelBadge, LiveBadge, Modal, PageTitle, StatCard, fmtPrice } from '../../components/ui'
 import { LISTING_CONDITION, LISTING_STATUS, PURCHASE_FLOW, PURCHASE_STAGE } from '../../lib/statuses'
 import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
 import ListingFormModal from '../../components/market/ListingFormModal'
@@ -170,6 +170,7 @@ export default function AdminMarket() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs text-slate-400">{l.reference}</span>
                         <LiveBadge value={l.status} className={status.className}>{status.label}</LiveBadge>
+                        <LevelBadge level={l.level ?? null} />
                         {l.featured && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-btp-100 px-2.5 py-0.5 text-xs font-bold text-btp-800">
                             <Star size={11} fill="currentColor" /> Sélection

@@ -18,6 +18,7 @@ import { useToast } from '../../components/feedback/Toaster'
 import WorkflowTimeline, { SupplierNextAction } from '../../components/WorkflowTimeline'
 import type { Equipment, EquipmentStatus } from '../../store/types'
 import VerrouDossier from '../../components/supplier/VerrouDossier'
+import { uniteDuPrix } from '../../lib/porteChar'
 
 const PROGRESS: Record<EquipmentStatus, number> = {
   DRAFT: 10,
@@ -148,7 +149,7 @@ export default function SupplierEquipment() {
                       )}
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
-                      {e.brand} {e.model}{e.year ? ` · ${e.year}` : ''} · {fmtPrice(e.pricePerDay)} / heure
+                      {e.brand} {e.model}{e.year ? ` · ${e.year}` : ''} · {fmtPrice(e.pricePerDay)} / {uniteDuPrix(e.categoryId)}
                     </div>
                     <div className="mt-2 flex items-center gap-3">
                       <div className="w-full max-w-xs">

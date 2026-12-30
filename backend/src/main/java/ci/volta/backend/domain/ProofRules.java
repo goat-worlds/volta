@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ce qu'il faut avoir au dossier pour le clore.
+ * Les pièces attendues au dossier. Aucune n'est obligatoire : on peut clore
+ * sans, l'historique note seulement celle qui manque.
  *
  * <h2>Pourquoi des règles par nature</h2>
  *
@@ -22,8 +23,8 @@ import java.util.Map;
  *
  * <h2>Ce que la table dit</h2>
  *
- * Pour chaque nature de demande, les pièces sans lesquelles le dossier ne se
- * ferme pas. Une nature absente de la table n'exige rien : c'est le cas des
+ * Pour chaque nature de demande, les pièces que le métier produit
+ * d'ordinaire. Une nature absente de la table n'attend rien : c'est le cas des
  * dossiers qui n'exécutent aucune prestation — une offre d'engin, une demande
  * de référencement.
  *
@@ -62,7 +63,7 @@ public final class ProofRules {
     }
 
     /**
-     * Les pièces exigées pour clore, par nature de demande.
+     * Les pièces attendues (jamais bloquantes), par nature de demande.
      *
      * Une location se clôt sur la restitution de la machine ; une intervention
      * sur le compte rendu de ce qui a été fait ; un chantier sur son
@@ -80,7 +81,7 @@ public final class ProofRules {
     private ProofRules() {
     }
 
-    /** Les types de pièces exigés pour clore une demande de cette nature. */
+    /** Les types de pièces attendus pour une demande de cette nature. */
     public static List<String> requiredFor(String kind) {
         if (kind == null) {
             return List.of();

@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Search, SearchX } from 'lucide-react'
 import { trackRequest, type RequestTrackingInfo } from '../../services/requests'
 import { trackPurchase } from '../../services/market'
-import { PARCOURS_ACHAT, badgeDe, parcoursPour } from '../../lib/etapes'
+import ReponsesVolta from '../../components/requests/ReponsesVolta'
+import { PARCOURS_ACHAT, badgeDe, dernierEtat, libelleClient, parcoursPour } from '../../lib/etapes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import PriceTable from '../../components/requests/PriceTable'
 
@@ -195,7 +196,7 @@ export default function RequestTracking() {
                 <h2 className="mt-1 text-xl font-bold text-acier-900">{request.subject}</h2>
               </div>
               <span className="rounded-full bg-btp-50 px-3 py-1 text-xs font-bold text-btp-700 ring-1 ring-btp-200">
-                {REQUEST_STATUS_LABELS[request.status]}
+                {request.statusBeforeClosing ? libelleClient(request) : REQUEST_STATUS_LABELS[request.status]}
               </span>
             </div>
 
@@ -233,15 +234,17 @@ export default function RequestTracking() {
           {request.meetingAt && (
             <div className="rounded-lg border-2 border-btp-500 bg-btp-50/50 p-6">
               <h3 className="text-sm font-bold uppercase tracking-widest text-btp-700">
-                VOLTA vous donne rendez-vous
+                {request.status === 'CLOSED' ? 'Votre entretien' : 'VOLTA vous donne rendez-vous'}
               </h3>
               <p className="volta-display mt-2 text-2xl text-acier-900">{request.meetingAt}</p>
               {request.meetingNote && (
                 <p className="mt-2 text-sm text-papier-700">{request.meetingNote}</p>
               )}
-              <p className="mt-3 text-xs text-papier-600">
-                Présentez-vous avec votre référence {request.reference}.
-              </p>
+              {request.status !== 'CLOSED' && (
+                <p className="mt-3 text-xs text-papier-600">
+                  Présentez-vous avec votre référence {request.reference}.
+                </p>
+              )}
             </div>
           )}
 
@@ -250,8 +253,9 @@ export default function RequestTracking() {
               Avancement
             </h3>
             <div className="mt-5">
-              <RequestTimeline status={request.status} parcours={parcoursPour(request.intent)} />
+              <RequestTimeline status={dernierEtat(request)} parcours={parcoursPour(request.intent)} />
             </div>
+            <ReponsesVolta reponses={request.reponses} intent={request.intent} />
           </div>
         </div>
       )}

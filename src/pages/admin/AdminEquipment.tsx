@@ -13,6 +13,7 @@ import EquipmentDecision from '../../components/Admin/EquipmentDecision'
 import type { Equipment } from '../../store/types'
 import { DocumentList } from '../../components/supplier/FileUploaders'
 import ManagementModeSelect from '../../components/Admin/ManagementModeSelect'
+import { uniteDuPrix } from '../../lib/porteChar'
 
 /**
  * Les engins, rangés par qui doit agir.
@@ -127,7 +128,7 @@ export default function AdminEquipment() {
           <tr>
             <th className="px-4 py-3">Engin</th>
             <th className="px-4 py-3">Fournisseur</th>
-            <th className="px-4 py-3">Prix / heure</th>
+            <th className="px-4 py-3">Prix</th>
             <th className="px-4 py-3">Statut</th>
             <th className="px-4 py-3">Niveau</th>
             <th className="px-4 py-3">Action</th>
@@ -153,7 +154,7 @@ export default function AdminEquipment() {
                 </div>
               </td>
               <td data-label="Fournisseur" className="px-4 py-3">{users.find((u) => u.id === e.supplierId)?.company}</td>
-              <td data-label="Prix / heure" className="px-4 py-3">{fmtPrice(e.pricePerDay)}</td>
+              <td data-label="Prix" className="px-4 py-3">{fmtPrice(e.pricePerDay)} / {uniteDuPrix(e.categoryId)}</td>
               <td data-label="Statut" className="px-4 py-3">
                 <StatusBadge status={e.status} />
               </td>
@@ -253,7 +254,7 @@ export default function AdminEquipment() {
               <div><span className="text-slate-500">Marque / modèle :</span> {selected.brand} {selected.model}</div>
               <div><span className="text-slate-500">Année :</span> {selected.year || '—'}</div>
               <div><span className="text-slate-500">État déclaré :</span> {selected.declaredCondition}</div>
-              <div><span className="text-slate-500">Prix / heure :</span> {fmtPrice(selected.pricePerDay)}</div>
+              <div><span className="text-slate-500">Prix / {uniteDuPrix(selected.categoryId)} :</span> {fmtPrice(selected.pricePerDay)}</div>
             </div>
             <ManagementModeSelect
               key={selected.id}

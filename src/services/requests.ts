@@ -91,6 +91,12 @@ export function requestCodeStatus(reference: string, token: string): Promise<Req
 }
 
 /** Ce que le suivi public montre : l'avancement, jamais les coordonnées ni les réponses saisies. */
+export interface Reponse {
+  at: string
+  action: string
+  rendezVous?: string | null
+}
+
 export interface RequestTrackingInfo {
   reference: string
   subject: string
@@ -108,6 +114,10 @@ export interface RequestTrackingInfo {
   orientation?: Orientation | null
   /** Le prix figé d'une commande passée depuis une fiche du catalogue. */
   pricing?: PriceBreakdown | null
+  /** L'étape atteinte avant que VOLTA ne clôture ; null sinon. */
+  statusBeforeClosing?: RequestStatus | null
+  /** Ce que VOLTA a répondu, daté. */
+  reponses?: Reponse[]
 }
 
 /** Suivi public : référence et secret remis au dépôt, l'avancement seulement. */
@@ -122,6 +132,8 @@ export function trackRequest(reference: string, token: string): Promise<RequestT
 
 /** Fiche complète d'une demande, telle que l'équipe VOLTA la voit et la traite. */
 export interface AdminRequestView {
+  /** Le compte ouvert ou retrouvé à l'acceptation d'une candidature. */
+  createdUserId?: string | null
   id: string
   reference: string
   kind: RequestKind
@@ -205,10 +217,12 @@ export const supplierRespondToOrder = (id: string, accepted: boolean, motif?: st
 export interface PriceBreakdown {
   /** Prix catalogue de l'engin, par heure, à l'instant de la commande. */
   unitPrice: number
-  unit: 'HOUR' | 'DAY' | string
+  unit: 'HOUR' | 'KM' | 'DAY' | string
   durationDays: number
   /** Heures facturées (prix à l'heure). */
   durationHours?: number | null
+  /** Kilomètres facturés (porte-char). */
+  distanceKm?: number | null
   quantity: number
   subtotal: number
   extraFees: number
@@ -297,6 +311,12 @@ export interface MyRequestView {
   clientSignedAt?: string | null
   /** Le calcul du prix proposé, une ligne par poste. */
   offerDetail?: string | null
+  meetingAt?: string | null
+  meetingNote?: string | null
+  /** L'étape atteinte avant que VOLTA ne clôture ; null sinon. */
+  statusBeforeClosing?: RequestStatus | null
+  /** Ce que VOLTA a répondu, daté. */
+  reponses?: Reponse[]
 }
 
 /** Où en est une commande, dit au client avec ses mots. */

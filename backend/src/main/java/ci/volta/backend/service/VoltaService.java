@@ -866,6 +866,7 @@ public class VoltaService {
         equipment.reference = references.next(ReferenceService.EQUIPMENT);
         equipment.status = "DRAFT";
         equipment.level = null;
+        equipment.adminQualified = null;
         equipment.createdAt = today();
         equipment = equipmentRepository.save(equipment);
         audit.record("EQUIPMENT_CREATED", "EQUIPMENT", equipment.id, equipment.reference, equipment.name);
@@ -895,7 +896,7 @@ public class VoltaService {
         }
         if (equipment.pricePerDay <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le prix affiché par heure est obligatoire et doit être supérieur à zéro");
+                    "Le prix affiché est obligatoire et doit être supérieur à zéro");
         }
         if (equipment.location == null || equipment.location.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -973,7 +974,7 @@ public class VoltaService {
          */
         if (eq.priceFloor == null || eq.priceFloor <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le prix minimum par heure est obligatoire avant de soumettre l'engin à VOLTA");
+                    "Le prix minimum est obligatoire avant de soumettre l'engin à VOLTA");
         }
         eq.status = "SUBMITTED";
         notify("ADMIN", eq.name + " soumis pour vérification");
@@ -1335,6 +1336,59 @@ public class VoltaService {
         audit.record("EQUIPMENT_QUALIFIED", "EQUIPMENT", eq.id, eq.reference,
                 eq.name + " — niveau " + normalized);
         emit("EQUIPMENT_REFERENCED", eq);
+        return eq;
+    }
+
+    /**
+     * L'administration crée un engin à louer, classé et publié d'un coup.
+     *
+     * Réservé à la création : l'engin déposé par un fournisseur garde son
+     * circuit (inspection, rapport, classement). Le journal dit que le niveau
+     * a été décidé sans inspection, et aucune date d'inspection n'est posée.
+     */
+    public Equipment createPublishedByAdmin(Equipment in, Long priceFloor, String level) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        EquipmentWorkflow.checkLevel(level);
+        if (priceFloor != null && (priceFloor <= 0 || priceFloor > in.pricePerDay)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le prix minimum doit être supérieur à zéro et ne pas dépasser le prix affiché");
+        }
+        // Ces champs se gagnent dans le circuit : jamais lus dans la requête.
+        in.lastInspectionAt = null;
+        in.unavailabilityStrikes = 0;
+        in.managementMode = null;
+        in.forRent = true;
+        Equipment eq = addEquipment(in);
+        eq.priceFloor = priceFloor;
+        eq.level = level.trim().toUpperCase();
+        eq.adminQualified = true;
+        eq.status = EquipmentWorkflow.PUBLISHED;
+        eq = equipmentRepository.save(eq);
+        audit.record("EQUIPMENT_QUALIFIED", "EQUIPMENT", eq.id, eq.reference,
+                eq.name + " — niveau " + eq.level + " décidé par l'administration, sans inspection");
+        audit.record("EQUIPMENT_PUBLISHED", "EQUIPMENT", eq.id, eq.reference, eq.name + " — " + eq.level);
+        if (!eq.supplierId.equals(currentUser.requireId())) {
+            String message = "VOLTA a publié " + eq.name + " (" + eq.level + ") dans votre parc";
+            notifyUser(eq.supplierId, "SUPPLIER", message);
+            ecrire(eq.supplierId, message, "/supplier/equipment");
+        }
+        emit("EQUIPMENT_PUBLISHED", eq);
+        return eq;
+    }
+
+    /** Corrige le niveau d'un engin que l'administration a classé elle-même. */
+    public Equipment changeAdminLevel(String equipmentId, String level) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        EquipmentWorkflow.checkLevel(level);
+        Equipment eq = getEquipment(equipmentId);
+        if (!Boolean.TRUE.equals(eq.adminQualified)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le niveau de cet engin vient de son inspection : il ne se change pas directement");
+        }
+        eq.level = level.trim().toUpperCase();
+        eq = equipmentRepository.save(eq);
+        audit.record("EQUIPMENT_QUALIFIED", "EQUIPMENT", eq.id, eq.reference,
+                eq.name + " — niveau " + eq.level + " décidé par l'administration, sans inspection");
         return eq;
     }
 

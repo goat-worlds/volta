@@ -192,6 +192,15 @@ public class TransactionEmails {
      */
     static void priceRows(EmailLayout.Content c, PublicRequest r) {
         if (r.unitPriceSnapshot == null || r.totalAmount == null) return;
+        if (ci.volta.backend.domain.TarifPorteChar.UNITE_KM.equals(r.priceUnit)) {
+            c.row("Prix par km", Formats.money(r.unitPriceSnapshot))
+             .row("Distance", r.distanceKm + " km")
+             .row("Quantité", String.valueOf(r.orderQuantity))
+             .row("Sous-total", Formats.money(r.subtotalAmount))
+             .row("Complément, minimum hors Abidjan", r.extraFees > 0 ? Formats.money(r.extraFees) : null)
+             .row("Total commande", Formats.money(r.totalAmount));
+            return;
+        }
         int jours = r.durationDays == null ? 1 : r.durationDays;
         boolean heure = "HOUR".equals(r.priceUnit) && r.durationHours != null;
         c.row(heure ? "Prix proposé par défaut / heure" : "Prix proposé par défaut / jour", Formats.money(r.unitPriceSnapshot))

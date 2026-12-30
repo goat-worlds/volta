@@ -1,5 +1,6 @@
 package ci.volta.backend.service;
 
+import ci.volta.backend.domain.TarifPorteChar;
 import ci.volta.backend.domain.RequestWorkflow;
 import ci.volta.backend.model.Notification;
 import ci.volta.backend.domain.ProofRules;
@@ -78,7 +79,9 @@ public class PublicRequestService {
                                         /** Orientation décidée après les rencontres. */
                                         String orientation,
                                         /** Le prix figé d'une commande au catalogue ; nul sinon. */
-                                        PriceBreakdown pricing) {
+                                        PriceBreakdown pricing,
+                                        /** L'étape atteinte avant la clôture par VOLTA ; nul sinon. */
+                                        String statusBeforeClosing, List<Reponse> reponses) {
     }
 
     public record AttachmentMeta(String id, String fieldName, String originalName,
@@ -225,6 +228,13 @@ public class PublicRequestService {
         r.meetingNote = meetingNote == null || meetingNote.isBlank() ? null : meetingNote.trim();
         r.updatedAt = today();
         r = requests.save(r);
+        if (!avant.equals(r.meetingAt + "|" + r.meetingNote)) {
+            audit.record("REQUEST_MEETING", "REQUEST", r.id, r.reference,
+                    r.meetingAt == null ? "annulé" : r.meetingAt);
+            notifyUser(r.clientId, CurrentUser.ROLE_CLIENT, r.meetingAt == null
+                    ? "Votre entretien est annulé (" + r.reference + ")"
+                    : "Votre entretien est fixé : " + r.meetingAt + " (" + r.reference + ")");
+        }
 
         if (r.meetingAt != null) {
             notify("ADMIN", "Rencontre fixée au " + r.meetingAt + " pour " + r.reference);
@@ -454,11 +464,11 @@ public class PublicRequestService {
      * Nul pour une demande chiffrée à la main.
      */
     public record PriceBreakdown(long unitPrice, String unit, int durationDays, Integer durationHours,
-                                 int quantity, long subtotal, long extraFees, long total) {
+                                 Integer distanceKm, int quantity, long subtotal, long extraFees, long total) {
         static PriceBreakdown of(PublicRequest r) {
             if (r.unitPriceSnapshot == null || r.totalAmount == null) return null;
             return new PriceBreakdown(r.unitPriceSnapshot, r.priceUnit,
-                    r.durationDays == null ? 1 : r.durationDays, r.durationHours,
+                    r.durationDays == null ? 1 : r.durationDays, r.durationHours, r.distanceKm,
                     r.orderQuantity == null ? 1 : r.orderQuantity,
                     r.subtotalAmount == null ? r.totalAmount : r.subtotalAmount,
                     r.extraFees == null ? 0 : r.extraFees, r.totalAmount);
@@ -490,14 +500,16 @@ public class PublicRequestService {
         }
         if (e.pricePerDay <= 0) return false;
 
+        boolean auKm = TarifPorteChar.concerne(e.categoryId);
         LocalDate debut;
         LocalDate fin;
         try {
             debut = LocalDate.parse(valeur(r, "startDate"));
-            fin = LocalDate.parse(valeur(r, "endDate"));
+            // Un transport se réserve pour un jour : la fin n'est pas demandée.
+            fin = auKm ? debut : LocalDate.parse(valeur(r, "endDate"));
         } catch (RuntimeException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Indiquez une date de début et une date de fin valides.");
+                    auKm ? "Indiquez une date de transport valide." : "Indiquez une date de début et une date de fin valides.");
         }
         if (fin.isBefore(debut)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -517,6 +529,11 @@ public class PublicRequestService {
         if (quantite < 1 || quantite > MAX_ORDER_QUANTITY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La quantité va de 1 à " + MAX_ORDER_QUANTITY + ".");
+        }
+
+        if (auKm) {
+            prixAuKm(r, e, debut, quantite);
+            return true;
         }
 
         // Le prix catalogue est à l'heure, sur une journée de chantier de huit
@@ -543,8 +560,51 @@ public class PublicRequestService {
         return true;
     }
 
+    /** Porte-char : tarif au km × kilomètres, avec le minimum hors d'Abidjan. */
+    private void prixAuKm(PublicRequest r, ci.volta.backend.model.Equipment e, LocalDate jour, int quantite) {
+        String depart = valeur(r, "villeDepart");
+        String arrivee = valeur(r, "villeArrivee");
+        if (blank(depart) || blank(arrivee) || depart.length() > 100 || arrivee.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Indiquez le lieu de départ et le lieu d'arrivée du transport.");
+        }
+        int km;
+        try {
+            km = Integer.parseInt(valeur(r, "km").trim());
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indiquez le nombre de kilomètres du trajet.");
+        }
+        if (km < 1 || km > TarifPorteChar.KM_MAX) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le trajet va de 1 à " + TarifPorteChar.KM_MAX + " km.");
+        }
+        long sousTotal = Math.multiplyExact(Math.multiplyExact(e.pricePerDay, (long) km), (long) quantite);
+        r.unitPriceSnapshot = e.pricePerDay;
+        r.priceUnit = TarifPorteChar.UNITE_KM;
+        r.durationDays = 1;
+        r.distanceKm = km;
+        r.orderQuantity = quantite;
+        r.subtotalAmount = sousTotal;
+        r.extraFees = TarifPorteChar.complement(sousTotal, quantite, depart, arrivee);
+        r.totalAmount = sousTotal + r.extraFees;
+        r.offerAmount = r.totalAmount;
+        r.location = depart.trim() + " — " + arrivee.trim();
+        r.payload.put("quantity", String.valueOf(quantite));
+        r.payload.put("km", String.valueOf(km));
+        r.payload.put("endDate", jour.toString());
+        r.payload.remove("hours");
+        r.payload.remove("duration");
+        if (blank(valeur(r, "equipmentType"))) r.payload.put("equipmentType", e.name);
+        r.managementMode = modeDeGestion(e);
+    }
+
     /** « 30000 FCFA / h × 40 h × 1 = 1200000 FCFA » : le calcul, lisible dans l'historique. */
     static String prixDetaille(PublicRequest r) {
+        if (TarifPorteChar.UNITE_KM.equals(r.priceUnit)) {
+            return r.unitPriceSnapshot + " FCFA / km × " + r.distanceKm + " km × " + r.orderQuantity
+                    + (r.extraFees > 0 ? " + " + r.extraFees + " FCFA (minimum hors Abidjan)" : "")
+                    + " = " + r.totalAmount + " FCFA";
+        }
         boolean heure = PRICE_UNIT_HOUR.equals(r.priceUnit);
         return r.unitPriceSnapshot + (heure ? " FCFA / h × " + r.durationHours + " h" : " FCFA / jour × " + r.durationDays + " j")
                 + " × " + r.orderQuantity + " = " + r.totalAmount + " FCFA";
@@ -670,7 +730,8 @@ public class PublicRequestService {
                         "Aucune demande à cette référence."));
         return new PublicRequestTracking(r.reference, r.subject, r.location, r.status, r.priority,
                 r.createdAt, r.updatedAt, r.intent, r.meetingAt, r.meetingNote, r.orientation,
-                PriceBreakdown.of(r));
+                PriceBreakdown.of(r), r.statusBeforeClosing,
+                reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
     }
 
     // ------------------------------------------------------------------
@@ -702,13 +763,44 @@ public class PublicRequestService {
                                 /** Quand le client a signé son bon de commande ; nul sinon. */
                                 String clientSignedAt,
                                 /** Le calcul du prix proposé, une ligne par poste. */
-                                String offerDetail) {
+                                String offerDetail,
+                                /** L'étape atteinte avant la clôture par VOLTA ; nul sinon. */
+                                String statusBeforeClosing,
+                                String meetingAt, String meetingNote,
+                                /** Ce que VOLTA a répondu, daté, du plus ancien au plus récent. */
+                                List<Reponse> reponses) {
         static MyRequestView of(PublicRequest r) {
+            return of(r, List.of());
+        }
+
+        static MyRequestView of(PublicRequest r, List<Reponse> reponses) {
             return new MyRequestView(r.id, r.reference, r.kind, r.intent, r.subject, r.location,
                     r.status, r.createdAt, r.updatedAt, r.offerAmount, r.trackingToken, r.orderedAt,
-                    PriceBreakdown.of(r), r.clientSignedAt, r.offerDetail);
+                    PriceBreakdown.of(r), r.clientSignedAt, r.offerDetail,
+                    r.statusBeforeClosing, r.meetingAt, r.meetingNote, reponses);
         }
     }
+
+    /** Une étape que le client peut lire : quand et laquelle, jamais la note interne ni l'auteur. */
+    public record Reponse(String at, String action, String rendezVous) {
+    }
+
+    private static final List<String> REPONSES_LISIBLES = List.of(
+            "REQUEST_RECEIVED", "REQUEST_SEARCHING", "REQUEST_MEETING", "REQUEST_QUOTE_SENT",
+            "REQUEST_VALIDATED", "REQUEST_MISSION", "REQUEST_DONE", "REQUEST_CLOSED");
+
+    private Map<String, List<Reponse>> reponsesDe(List<PublicRequest> dossiers) {
+        Map<String, List<Reponse>> par = new java.util.HashMap<>();
+        if (dossiers.isEmpty()) return par;
+        journal.findByEntityTypeAndEntityIdInAndActionInOrderByAtAsc("REQUEST",
+                        dossiers.stream().map(r -> r.id).toList(), REPONSES_LISIBLES)
+                .forEach(e -> par.computeIfAbsent(e.entityId, k -> new java.util.ArrayList<>())
+                        .add(new Reponse(e.at, e.action, "REQUEST_MEETING".equals(e.action) ? e.details : null)));
+        return par;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ci.volta.backend.repository.AuditEventRepository journal;
 
     /**
      * Les demandes du compte connecté.
@@ -723,7 +815,9 @@ public class PublicRequestService {
         UserAccount me = currentUser.require();
         String email = blank(me.email) ? null : me.email.trim().toLowerCase();
         String phone = blank(me.phone) ? null : me.phone.trim();
-        return requests.findMine(me.id, email, phone).stream().map(MyRequestView::of).toList();
+        List<PublicRequest> miennes = requests.findMine(me.id, email, phone);
+        Map<String, List<Reponse>> reponses = reponsesDe(miennes);
+        return miennes.stream().map(r -> MyRequestView.of(r, reponses.getOrDefault(r.id, List.of()))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -896,6 +990,7 @@ public class PublicRequestService {
         PublicRequest r = load(id);
         RequestWorkflow.checkTransition(r.status, RequestWorkflow.CLOSED);
 
+        retenirDerniereEtape(r);
         r.status = RequestWorkflow.CLOSED;
         // Écarter une demande à l'arrivée et refermer un dossier devenu sans
         // objet sont deux décisions : la première juge le besoin, la seconde
@@ -936,6 +1031,7 @@ public class PublicRequestService {
     public void fermerAvecReservation(String rentalId, String motif) {
         requests.findFirstByRentalRequestId(rentalId).ifPresent(r -> {
             if (RequestWorkflow.DONE.equals(r.status) || RequestWorkflow.CLOSED.equals(r.status)) return;
+            retenirDerniereEtape(r);
             r.status = RequestWorkflow.CLOSED;
             r.outcome = OUTCOME_ADMIN_CLOSED;
             trace(r, "Réservation annulée : " + motif);
@@ -1037,7 +1133,7 @@ public class PublicRequestService {
         } else if (!accepted && emails != null) {
             emails.requestDeclinedByClient(r, blank(motif) ? null : motif.trim());
         }
-        return MyRequestView.of(r);
+        return MyRequestView.of(r, reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
     }
 
     /**
@@ -1238,7 +1334,7 @@ public class PublicRequestService {
         notify(CurrentUser.ROLE_ADMIN, "Bon de commande signé par le client — " + r.reference);
         ecrireEquipe("Bon de commande signé par le client — " + r.reference, "/admin/demandes");
         audit.record("ORDER_FORM_SIGNED", "REQUEST", r.id, r.reference, r.clientSignedName + " " + (ip == null ? "" : ip));
-        return MyRequestView.of(r);
+        return MyRequestView.of(r, reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
     }
 
     /**
@@ -1272,7 +1368,7 @@ public class PublicRequestService {
         notify(CurrentUser.ROLE_ADMIN, "Commande reçue — " + r.reference);
         audit.record("REQUEST_ORDERED", "REQUEST", r.id, r.reference, "commande du client");
         if (bookingContracts != null) bookingContracts.publicRequestOrdered(r.id);
-        return MyRequestView.of(r);
+        return MyRequestView.of(r, reponsesDe(List.of(r)).getOrDefault(r.id, List.of()));
     }
 
     /** Le bon de commande, pour son client ou pour l'administration. */
@@ -1552,28 +1648,17 @@ public class PublicRequestService {
         RequestWorkflow.checkTransition(r.status, target);
 
         /*
-         * On ne clôt pas sur du vide.
+         * Une pièce manquante ne bloque personne.
          *
-         * Clore posait `DONE` et rien d'autre : un dossier terminé et un
-         * dossier qu'on a cessé de suivre se ressemblaient parfaitement, et le
-         * jour où un client conteste, il ne restait rien à lui opposer.
-         *
-         * Le refus nomme ce qui manque. Un refus qui dirait seulement « pièces
-         * incomplètes » obligerait l'exécutant à deviner laquelle, et il
-         * déposerait n'importe quoi pour voir.
-         *
-         * VOLTA, elle, peut passer outre : un bon signé qui n'arrive jamais ne
-         * doit pas laisser un dossier ouvert pour toujours. L'historique garde
-         * alors la pièce qui manquait.
+         * Le bon signé n'arrive pas toujours : ni VOLTA ni le prestataire ne
+         * doivent garder un dossier ouvert pour un fichier qu'ils n'ont pas.
+         * L'historique garde seulement la pièce qui manquait.
          */
         String sansPieces = "";
         if (termine) {
             ProofStatus etat = etatDesPreuves(r);
-            if (!etat.closable() && currentUser.isAdmin()) {
+            if (!etat.closable()) {
                 sansPieces = "sans pièce : " + String.join(", ", etat.missingLabels());
-            } else if (!etat.closable()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Pièces manquantes pour clore : " + String.join(", ", etat.missingLabels()));
             }
         }
 
@@ -1678,6 +1763,11 @@ public class PublicRequestService {
     }
 
     /** Une ligne au journal interne du dossier, datée. */
+    /** Clôturer deux fois ne doit pas effacer l'étape retenue la première. */
+    private static void retenirDerniereEtape(PublicRequest r) {
+        if (!RequestWorkflow.CLOSED.equals(r.status)) r.statusBeforeClosing = r.status;
+    }
+
     private void trace(PublicRequest r, String ligne) {
         r.notes = (blank(r.notes) ? "" : r.notes + System.lineSeparator())
                 + "[" + today() + "] " + ligne;
@@ -1691,7 +1781,9 @@ public class PublicRequestService {
         RequestWorkflow.checkTransition(r.status, target);
 
         String previous = r.status;
+        if (RequestWorkflow.CLOSED.equals(target)) retenirDerniereEtape(r);
         r.status = target;
+        if (!RequestWorkflow.CLOSED.equals(target)) r.statusBeforeClosing = null;
         if (!blank(notes)) {
             r.notes = (blank(r.notes) ? "" : r.notes + "\n")
                     + "[" + today() + " · " + target + "] " + notes.trim();

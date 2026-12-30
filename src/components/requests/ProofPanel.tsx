@@ -1,19 +1,15 @@
 import { preparerPhoto } from '../../lib/photo'
 import { saveFile } from '../../native/saveFile'
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, Paperclip, Upload } from 'lucide-react'
+import { CheckCircle2, Download, Paperclip, Upload } from 'lucide-react'
 import { apiDownload, apiGet, apiPost } from '../../store/api'
 import { useToast } from '../feedback/Toaster'
 
 /**
- * Les pièces qui ferment un dossier.
+ * Les pièces d'un dossier. Aucune n'est obligatoire.
  *
- * <h2>Pourquoi l'écran dit ce qui manque</h2>
- *
- * La clôture est refusée tant qu'une pièce exigée n'est pas versée. Le
- * découvrir en butant sur le refus, après avoir cliqué « Terminer », fait
- * deviner laquelle — et déposer n'importe quoi pour voir. Le panneau l'annonce
- * donc avant : voici ce qu'il faut, voici ce qui est là.
+ * On clôture avec ou sans : celui qui n'a pas le bon signé ne doit ni être
+ * bloqué, ni lire que son dossier est incomplet.
  *
  * <h2>Qui voit quoi</h2>
  *
@@ -35,8 +31,6 @@ interface Piece {
 
 interface EtatPreuves {
   proofs: Piece[]
-  missing: string[]
-  missingLabels: string[]
   closable: boolean
 }
 
@@ -53,17 +47,17 @@ export default function ProofPanel({
   requestId,
   /** Faux pour le client : il lit et télécharge, il ne verse pas. */
   peutDeposer,
-  exigence = 'bloquante',
+  exigence = 'facultative',
   onChange,
 }: {
   requestId: string
   peutDeposer: boolean
   /**
-   * Ce que vaut une pièce manquante : elle bloque la clôture (prestataire),
-   * elle est seulement signalée (VOLTA, qui peut clore sans), ou le dossier
-   * est déjà clos et il n'y a plus rien à réclamer.
+   * « facultative » : on peut verser une pièce, rien n'est réclamé.
+   * « close » : lecture seule. « aucune » : lecture seule, et le panneau ne
+   * paraît que si une pièce a été versée.
    */
-  exigence?: 'bloquante' | 'facultative' | 'close'
+  exigence?: 'facultative' | 'close' | 'aucune'
   /** Prévient l'écran parent quand la clôture devient possible. */
   onChange?: (closable: boolean) => void
 }) {
@@ -129,6 +123,7 @@ export default function ProofPanel({
   }
 
   if (!etat) return null
+  if (exigence === 'aucune' && etat.proofs.length === 0) return null
 
   return (
     <div className="rounded-lg border border-slate-200 p-4">
@@ -136,30 +131,17 @@ export default function ProofPanel({
         <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Pièces du dossier
         </h4>
-        {etat.closable ? (
+        {etat.proofs.length > 0 && etat.closable && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
             <CheckCircle2 size={12} aria-hidden />
             Dossier complet
           </span>
-        ) : exigence === 'close' ? null : (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-            <AlertTriangle size={12} aria-hidden />
-            Incomplet
-          </span>
         )}
       </div>
 
-      {/* Dit avant la clôture, pas à la place du refus : c'est ce qui évite de
-          déposer au hasard pour voir ce qui passe. */}
-      {!etat.closable && exigence === 'bloquante' && (
-        <p className="mt-2 text-sm text-amber-900">
-          Pour clore ce dossier, il manque : <strong>{etat.missingLabels.join(', ')}</strong>.
-        </p>
-      )}
-      {!etat.closable && exigence === 'facultative' && (
-        <p className="mt-2 text-sm text-amber-900">
-          Pièce non versée : <strong>{etat.missingLabels.join(', ')}</strong>. Vous pouvez clôturer
-          sans elle ; l’historique le mentionnera.
+      {peutDeposer && (
+        <p className="mt-2 text-sm text-slate-500">
+          Facultatif : vous pouvez clôturer sans aucun fichier.
         </p>
       )}
       {!etat.closable && exigence === 'close' && etat.proofs.length === 0 && (

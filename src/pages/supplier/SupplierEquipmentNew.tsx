@@ -11,6 +11,7 @@ import { errorMessage } from '../../store/api'
 import { uploadEquipmentPhoto } from '../../services/uploads'
 import { DocumentUploader } from '../../components/supplier/FileUploaders'
 import type { DocumentInfo } from '../../store/types'
+import { estPorteChar, prixApresCategorie, uniteDuPrix } from '../../lib/porteChar'
 
 
 export default function SupplierEquipmentNew() {
@@ -192,7 +193,7 @@ export default function SupplierEquipmentNew() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className={label}>Catégorie *</label>
-                <select className={input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+                <select className={input} value={form.categoryId} onChange={(e) => setForm(prixApresCategorie(form, e.target.value))}>
                   <option value="" disabled>Choisir une catégorie</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -231,16 +232,16 @@ export default function SupplierEquipmentNew() {
                 {erreurDe('hours')}
               </div>
               <div>
-                <label className={label} htmlFor="eq-prix">Prix affiché / heure (FCFA) *</label>
-                <Stepper id="eq-prix" label="prix affiché par heure" min={0} max={99_999_999} step={1000} invalid={tente && Boolean(erreurs.pricePerDay)} value={form.pricePerDay} onChange={(pricePerDay) => setForm((f) => ({ ...f, pricePerDay }))} />
+                <label className={label} htmlFor="eq-prix">Prix affiché / {uniteDuPrix(form.categoryId)} (FCFA) *</label>
+                <Stepper id="eq-prix" label={`prix affiché par ${uniteDuPrix(form.categoryId)}`} min={0} max={99_999_999} step={estPorteChar(form.categoryId) ? 100 : 1000} invalid={tente && Boolean(erreurs.pricePerDay)} value={form.pricePerDay} onChange={(pricePerDay) => setForm((f) => ({ ...f, pricePerDay }))} />
                 {erreurDe('pricePerDay')}
                 <p className="mt-1 text-xs text-slate-500">
                   C’est la première proposition faite au client.
                 </p>
               </div>
               <div>
-                <label className={label} htmlFor="eq-plancher">Votre prix minimum / heure (FCFA) *</label>
-                <Stepper id="eq-plancher" label="prix minimum par heure" min={0} max={99_999_999} step={1000} invalid={tente && Boolean(erreurs.priceFloor)} value={form.priceFloor} onChange={(priceFloor) => setForm((f) => ({ ...f, priceFloor }))} />
+                <label className={label} htmlFor="eq-plancher">Votre prix minimum / {uniteDuPrix(form.categoryId)} (FCFA) *</label>
+                <Stepper id="eq-plancher" label={`prix minimum par ${uniteDuPrix(form.categoryId)}`} min={0} max={99_999_999} step={estPorteChar(form.categoryId) ? 100 : 1000} invalid={tente && Boolean(erreurs.priceFloor)} value={form.priceFloor} onChange={(priceFloor) => setForm((f) => ({ ...f, priceFloor }))} />
                 {erreurDe('priceFloor')}
                 {/* Dit explicitement, parce que c'est la question que se pose
                     tout fournisseur avant de l'écrire : le client ne le voit
@@ -450,7 +451,7 @@ export default function SupplierEquipmentNew() {
               <div><span className="text-slate-500">Marque / modèle :</span> {form.brand} {form.model}</div>
               <div><span className="text-slate-500">Année :</span> {form.year || '—'}</div>
               <div><span className="text-slate-500">Heures :</span> {Number(form.hours).toLocaleString('fr-FR')}</div>
-              <div><span className="text-slate-500">Prix / heure :</span> {prix.toLocaleString('fr-FR')} FCFA</div>
+              <div><span className="text-slate-500">Prix / {uniteDuPrix(form.categoryId)} :</span> {prix.toLocaleString('fr-FR')} FCFA</div>
               <div><span className="text-slate-500">Prix minimum :</span> {plancherSaisi.toLocaleString('fr-FR')} FCFA</div>
               <div><span className="text-slate-500">Localisation :</span> {form.location}</div>
               <div><span className="text-slate-500">Offre :</span> À louer</div>

@@ -17,6 +17,10 @@ import type {
   SaleListing,
 } from '../store/types'
 
+/** Une demande d'achat où la suite appartient à VOLTA : ni au client (offre), ni livrée. */
+export const achatAttendVolta = (r: PurchaseRequest) =>
+  ['RECEIVED', 'QUALIFYING', 'AVAILABILITY_CHECK', 'COMMERCIAL_REVIEW', 'VALIDATED', 'SOLD'].includes(r.status)
+
 // --- Vitrine ---
 
 export const listPublishedListings = () => apiGet<PublicListing[]>('/market/listings')

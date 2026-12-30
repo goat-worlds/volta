@@ -198,12 +198,14 @@ public class PublicRequest {
 
     /** Prix unitaire de l'engin au catalogue à l'instant de la commande, en FCFA. */
     public Long unitPriceSnapshot;
-    /** Unité du prix unitaire : « HOUR » (ou « DAY » pour les premières commandes). */
+    /** Unité du prix unitaire : « HOUR », « KM » pour un porte-char (ou « DAY » pour les premières commandes). */
     public String priceUnit;
     /** Nombre de jours de la période, bornes incluses. */
     public Integer durationDays;
     /** Nombre d'heures facturées (prix à l'heure). */
     public Integer durationHours;
+    /** Kilomètres facturés (porte-char, prix au km). */
+    public Integer distanceKm;
     /** Nombre d'engins commandés. */
     public Integer orderQuantity;
     /** Prix unitaire × heures (ou jours) × quantité. */
@@ -233,4 +235,13 @@ public class PublicRequest {
 
     public String createdAt;
     public String updatedAt;
+
+    /**
+     * L'étape atteinte quand VOLTA a clôturé le dossier.
+     *
+     * CLOSED dit que c'est fini, pas ce qui a été décidé : un candidat accepté
+     * puis clôturé ne lisait plus que « Annulée ». Nul si le dossier est
+     * ouvert, ou si le client l'a refermé lui-même.
+     */
+    public String statusBeforeClosing;
 }

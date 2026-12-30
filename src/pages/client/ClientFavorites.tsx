@@ -54,6 +54,7 @@ export default function ClientFavorites() {
               image={e.photos[0] || '/images/placeholders/equipment.svg'}
               location={e.location}
               price={e.pricePerDay}
+                  categoryId={e.categoryId}
               level={e.level ?? undefined}
             />
           ))}

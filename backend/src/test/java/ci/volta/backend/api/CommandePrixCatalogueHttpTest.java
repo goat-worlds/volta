@@ -338,7 +338,7 @@ class CommandePrixCatalogueHttpTest {
     }
 
     @Test
-    @DisplayName("VOLTA clôt sans bon signé, le fournisseur non ; le dossier reste chez le client et l'admin")
+    @DisplayName("VOLTA et le fournisseur clôturent sans bon signé ; le dossier reste chez le client et l'admin")
     void clotureSansPiece() throws Exception {
         String fournisseur = tokenFor("cpc-supplier", "SUPPLIER");
         Equipment eq = engin("eq-cpc-clore", 10_000);
@@ -348,8 +348,6 @@ class CommandePrixCatalogueHttpTest {
         r.supplierId = "u-cpc-supplier";
         requests.save(r);
 
-        mvc.perform(post("/api/requests/" + id + "/complete").header("X-Session-Token", fournisseur))
-                .andExpect(status().isConflict());
         mvc.perform(post("/api/requests/" + id + "/complete").header("X-Session-Token", client))
                 .andExpect(status().isForbidden());
         assertThat(requests.findById(id).orElseThrow().status).isEqualTo("MISSION");
@@ -359,9 +357,67 @@ class CommandePrixCatalogueHttpTest {
                 .andExpect(jsonPath("$.status").value("DONE"));
         assertThat(requests.findById(id).orElseThrow().notes).contains("sans pièce", "Bon de livraison");
 
+        // Le fournisseur désigné clôt lui aussi sans fichier.
+        r = requests.findById(id).orElseThrow();
+        r.status = "MISSION";
+        requests.save(r);
+        mvc.perform(post("/api/requests/" + id + "/complete").header("X-Session-Token", fournisseur))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DONE"));
+
         mvc.perform(get("/api/requests/mine").header("X-Session-Token", client))
                 .andExpect(jsonPath("$[?(@.id=='" + id + "')].status").value("DONE"));
         mvc.perform(get("/api/admin/requests").header("X-Session-Token", admin))
                 .andExpect(jsonPath("$[?(@.id=='" + id + "')].status").value("DONE"));
+    }
+
+    private String transport(String equipmentId, String depart, String arrivee, String km, String quantite) {
+        return commande(equipmentId, "2027-05-10", "2027-05-30", quantite, "1").replace("\"quantity\":",
+                "\"villeDepart\":\"" + depart + "\",\"villeArrivee\":\"" + arrivee + "\",\"km\":\"" + km + "\",\"quantity\":");
+    }
+
+    @Test
+    @DisplayName("Porte-char : prix au km, minimum 250 000 FCFA hors d'Abidjan")
+    void porteCharAuKm() throws Exception {
+        Equipment eq = engin("eq-cpc-km", 2_300);
+        eq.categoryId = "c-porte-char";
+        equipments.save(eq);
+
+        // Dans Abidjan : pas de minimum, et la durée ne compte pas.
+        PublicRequest ville = requests.findById(creer(transport(eq.id, "Cocody, Abidjan", "Yopougon", "20", "1"))).orElseThrow();
+        assertThat(ville.priceUnit).isEqualTo("KM");
+        assertThat(ville.distanceKm).isEqualTo(20);
+        assertThat(ville.extraFees).isZero();
+        assertThat(ville.totalAmount).isEqualTo(46_000L);
+        assertThat(ville.payload.get("endDate")).isEqualTo("2027-05-10");
+
+        // Hors d'Abidjan, trajet court : porté au minimum, par porte-char.
+        PublicRequest court = requests.findById(creer(transport(eq.id, "Abidjan", "Grand-Bassam", "40", "2"))).orElseThrow();
+        assertThat(court.subtotalAmount).isEqualTo(184_000L);
+        assertThat(court.extraFees).isEqualTo(316_000L);
+        assertThat(court.totalAmount).isEqualTo(500_000L);
+
+        // Trajet long : le kilométrage dépasse le minimum.
+        String id = creer(transport(eq.id, "Abidjan", "Bouaké", "350", "1"));
+        PublicRequest longue = requests.findById(id).orElseThrow();
+        assertThat(longue.totalAmount).isEqualTo(805_000L);
+        assertThat(longue.offerAmount).isEqualTo(805_000L);
+        assertThat(longue.location).isEqualTo("Abidjan — Bouaké");
+        mvc.perform(get("/api/requests/mine").header("X-Session-Token", client))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].pricing.distanceKm").value(350))
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')].pricing.total").value(805_000));
+        mvc.perform(post("/api/admin/requests/" + id + "/accept-order").header("X-Session-Token", admin))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/requests/" + id + "/bon-de-commande").header("X-Session-Token", client))
+                .andExpect(status().isOk());
+
+        for (String km : new String[] {"", "0", "-5", "9999", "abc"}) {
+            mvc.perform(post("/api/public/requests").header("X-Session-Token", client)
+                            .contentType(MediaType.APPLICATION_JSON).content(transport(eq.id, "Abidjan", "Man", km, "1")))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/public/requests").header("X-Session-Token", client)
+                        .contentType(MediaType.APPLICATION_JSON).content(transport(eq.id, "Abidjan", "", "100", "1")))
+                .andExpect(status().isBadRequest());
     }
 }

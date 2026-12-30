@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Package, Plus } from 'lucide-react'
 import { Card, CopyRef, EmptyState, PageTitle, fmtDay, fmtPrice } from '../../components/ui'
@@ -9,11 +9,12 @@ import OrderFormLink from '../../components/contrat/OrderFormLink'
 import PriceTable from '../../components/requests/PriceTable'
 import SignOrderForm from '../../components/contrat/SignOrderForm'
 import BandeauNouveautes, { PastilleNouveau } from '../../components/requests/BandeauNouveautes'
-import { useNouveautes } from '../../lib/nouveautes'
+import { useLuEnPartant, useNouveautes } from '../../lib/nouveautes'
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { IntentId } from '../../types/domain'
-import { badgeDe, parcoursPour } from '../../lib/etapes'
+import { libelleClient } from '../../lib/etapes'
+import ReponsesVolta from '../../components/requests/ReponsesVolta'
 import { intentById } from '../../lib/intents'
 import { LinkButton } from '../../components/ui'
 import ProofPanel from '../../components/requests/ProofPanel'
@@ -32,12 +33,7 @@ export default function ClientQuoteRequests() {
   const { currentUser, retryConnection: resynchroniser } = useStore()
   const { nouveaux, marquer } = useNouveautes('demandes', currentUser?.id, parcoursVivants)
 
-  // Quitter la page vaut lecture : la pastille du menu redescend.
-  const affiches = useRef(parcoursVivants)
-  useEffect(() => {
-    affiches.current = parcoursVivants
-  })
-  useEffect(() => () => marquer(affiches.current ?? []), [marquer])
+  useLuEnPartant(parcoursVivants, marquer)
   const [repondant, setRepondant] = useState<string | null>(null)
   const toast = useToast()
   const contracts = useContracts('me', parcoursVivants?.map((d) => d.status).join())
@@ -148,7 +144,7 @@ Indiquez brièvement pourquoi (facultatif).`,
                       <CopyRef value={d.reference} />
                       {nouveaux.has(d.id) && <PastilleNouveau />}
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                        {badgeDe(d.status, parcoursPour(d.intent)).libelle}
+                        {libelleClient(d)}
                       </span>
                     </div>
                     <div className="mt-1 font-semibold text-acier-900">{d.subject}</div>
@@ -157,6 +153,12 @@ Indiquez brièvement pourquoi (facultatif).`,
                       Déposée le {fmtDay(d.createdAt)}
                       {d.location ? ` · ${d.location}` : ''}
                     </div>
+                    {d.meetingAt && (
+                      <p className="mt-2 rounded-lg border border-btp-200 bg-btp-50 px-3 py-2 text-sm text-acier-900">
+                        <span className="font-bold">Entretien : {d.meetingAt}</span>
+                        {d.meetingNote && <span className="block text-xs text-slate-600">{d.meetingNote}</span>}
+                      </p>
+                    )}
                     {d.pricing && (
                       <div className="mt-1">
                         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${etatCommande(d).classe}`}>
@@ -246,6 +248,17 @@ Indiquez brièvement pourquoi (facultatif).`,
                       Suivre
                     </LinkButton>
                   </div>
+
+                  {(d.reponses?.length ?? 0) > 1 && (
+                    <details className="w-full border-t border-slate-100 pt-3" open={d.status === 'CLOSED'}>
+                      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        Réponses de VOLTA
+                      </summary>
+                      <div className="mt-2">
+                        <ReponsesVolta reponses={d.reponses} intent={d.intent} />
+                      </div>
+                    </details>
+                  )}
 
                   {/* Le client lit les pièces de sa prestation — elles le
                       concernent — mais ne les verse pas : il la reçoit, il ne

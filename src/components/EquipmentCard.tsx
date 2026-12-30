@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { MapPin, Check } from 'lucide-react'
 import FavoriteButton from './FavoriteButton'
+import { uniteDuPrix } from '../lib/porteChar'
 
 interface EquipmentCardProps {
   id: string
@@ -8,6 +9,7 @@ interface EquipmentCardProps {
   image: string
   location: string
   price: number
+  categoryId?: string
   level?: 'BASIC' | 'SILVER' | 'GOLD'
 }
 
@@ -17,7 +19,7 @@ const levelColors = {
   GOLD: 'bg-btp-100 text-btp-800',
 }
 
-export default function EquipmentCard({ id, name, image, location, price, level }: EquipmentCardProps) {
+export default function EquipmentCard({ id, name, image, location, price, categoryId, level }: EquipmentCardProps) {
   // Le catalogue est monté à deux endroits : en public et dans l'espace client.
   // Pointer toujours vers /equipment ferait sortir le client de son espace au
   // premier clic — il perdrait sa barre latérale et son fil de navigation.
@@ -57,7 +59,7 @@ export default function EquipmentCard({ id, name, image, location, price, level 
           <div className="mt-2.5 border-t border-papier-200 pt-2.5 sm:mt-3 sm:pt-3">
             <div className="text-base font-bold text-acier-900 sm:text-lg">
               {price.toLocaleString('fr-FR')}{' '}
-              <span className="text-xs text-papier-600 sm:text-sm">FCFA/heure</span>
+              <span className="text-xs text-papier-600 sm:text-sm">FCFA/{uniteDuPrix(categoryId)}</span>
             </div>
           </div>
         </div>

@@ -54,6 +54,8 @@ public class SaleListing {
     public String status;
     /** Mise en avant décidée par l'équipe VOLTA, jamais par le vendeur. */
     public boolean featured;
+    /** BASIC, SILVER ou GOLD, attribué par l'administration ; vide sinon. */
+    public String level;
     /** Motif du dernier rejet, pour que le vendeur sache quoi corriger. */
     @Column(columnDefinition = "TEXT")
     public String reviewNote;

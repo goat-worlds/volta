@@ -138,4 +138,12 @@ public class Equipment {
      * appartient à un compte fournisseur, VOLTA_MANAGED sinon.
      */
     public String managementMode;
+
+    /**
+     * Niveau décidé par l'administration à la création, sans inspection.
+     *
+     * Nul ou faux : le niveau vient du circuit de vérification, et n'en change
+     * que par lui. Vrai : l'administration peut le corriger directement.
+     */
+    public Boolean adminQualified;
 }

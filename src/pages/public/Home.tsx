@@ -104,6 +104,7 @@ export default function Home() {
                   image={e.photos[0] || '/images/placeholders/equipment.svg'}
                   location={e.location}
                   price={e.pricePerDay}
+                  categoryId={e.categoryId}
                   level={e.level as 'BASIC' | 'SILVER' | 'GOLD'}
                 />
               </Reveal>

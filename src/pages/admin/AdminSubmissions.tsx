@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import ContractLink, { RefFilterBanner, useContracts } from '../../components/contrat/ContractLink'
 import OrderFormLink from '../../components/contrat/OrderFormLink'
 import {
   CheckCircle2, Copy, Download, Hand, Inbox, KeyRound, Loader2, Paperclip,
-  PlayCircle, Receipt, Send, XCircle,
+  PlayCircle, Receipt, Send, UserPlus, XCircle,
 } from 'lucide-react'
 import { useLiveResource } from '../../store/useLiveResource'
 import { useToast } from '../../components/feedback/Toaster'
 import { Button, Card, EmptyState, Modal, PageTitle, StatCard, fmtDay, fmtPrice } from '../../components/ui'
 import { useStore } from '../../store/StoreContext'
+import type { User } from '../../store/types'
 import { parcoursPour } from '../../lib/etapes'
+import { SANS_FILTRE, anneesDe, filtreActif, filtrerDemandes, type FiltreDemandes } from '../../lib/filtreDemandes'
 import RequestTimeline from '../../components/requests/RequestTimeline'
 import ProofPanel from '../../components/requests/ProofPanel'
 import ProposerPrix from '../../components/requests/ProposerPrix'
 import { reponsesDe } from '../../lib/reponses'
 import PriceTable from '../../components/requests/PriceTable'
 import { journeyFor } from '../../lib/journeys'
+import type { FicheCompte } from './AdminUsers'
 import {
   PRIORITY_LABELS,
   REQUEST_FLOW,
@@ -95,6 +98,7 @@ export default function AdminSubmissions() {
 
   const [kind, setKind] = useState<RequestKind | 'all'>('all')
   const [vue, setVue] = useState<'cours' | 'historique'>('cours')
+  const [filtre, setFiltre] = useState<FiltreDemandes>(SANS_FILTRE)
   const [openId, setOpenId] = useState<string | null>(null)
   const [params, setParams] = useSearchParams()
   const refFilter = params.get('ref')
@@ -120,10 +124,15 @@ export default function AdminSubmissions() {
   }, [requests])
 
   // Un dossier fini quitte la file de travail pour l'historique ; il n'est
-  // jamais supprimé.
+  // jamais supprimé. Un filtre cherche dans les deux : on ne sait pas toujours
+  // si le dossier voulu est clos.
+  const cherche = filtreActif(filtre)
   const deLaVue = useMemo(
-    () => requests.filter((r) => terminal(r.status) === (vue === 'historique')),
-    [requests, vue],
+    () =>
+      cherche
+        ? filtrerDemandes(requests, filtre)
+        : requests.filter((r) => terminal(r.status) === (vue === 'historique')),
+    [requests, vue, filtre, cherche],
   )
 
   const visible = useMemo(
@@ -138,6 +147,12 @@ export default function AdminSubmissions() {
   const present = new Set(deLaVue.map((r) => r.kind))
   const changerVue = (v: 'cours' | 'historique') => {
     setVue(v)
+    setKind('all')
+    setFiltre(SANS_FILTRE)
+    if (refFilter) setParams({})
+  }
+  const filtrer = (patchFiltre: Partial<FiltreDemandes>) => {
+    setFiltre((f) => ({ ...f, ...patchFiltre }))
     setKind('all')
     if (refFilter) setParams({})
   }
@@ -160,14 +175,64 @@ export default function AdminSubmissions() {
         <StatCard label="Terminées ou clôturées" value={counts.done} icon={Inbox} accent="text-slate-600" />
       </div>
 
+      <div role="search" className="mb-4 grid grid-cols-2 items-end gap-3 lg:grid-cols-[1fr_8rem_10.5rem_10.5rem_auto]">
+        <label className="col-span-2 block text-xs font-medium text-slate-600 lg:col-span-1">
+          Rechercher
+          <input
+            id="filtre-texte"
+            type="search"
+            value={filtre.texte}
+            onChange={(e) => filtrer({ texte: e.target.value })}
+            placeholder="DEM-26-0028, nom ou téléphone"
+            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-acier-900 focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200 sm:text-sm"
+          />
+        </label>
+        <label className="col-span-2 block text-xs font-medium text-slate-600 lg:col-span-1">
+          Année
+          <select
+            id="filtre-annee"
+            value={filtre.annee}
+            onChange={(e) => filtrer({ annee: e.target.value })}
+            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-acier-900 focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200 sm:text-sm"
+          >
+            <option value="">Toutes</option>
+            {anneesDe(requests).map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Du
+          <input id="filtre-du" type="date" value={filtre.du} onChange={(e) => filtrer({ du: e.target.value })} className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-acier-900 focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200 sm:text-sm" />
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Au
+          <input id="filtre-au" type="date" value={filtre.au} onChange={(e) => filtrer({ au: e.target.value })} className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-acier-900 focus:border-acier-500 focus:outline-none focus:ring-2 focus:ring-acier-200 sm:text-sm" />
+        </label>
+        {cherche && (
+          <Button tone="secondary" onClick={() => filtrer(SANS_FILTRE)}>
+            Effacer
+          </Button>
+        )}
+      </div>
+
+      {cherche && (
+        <p role="status" className="mb-3 text-sm text-slate-600">
+          {visible.length} demande{visible.length > 1 ? 's' : ''} trouvée{visible.length > 1 ? 's' : ''}, en cours et historique
+          compris.
+        </p>
+      )}
+
       <div className="mb-3 flex flex-wrap gap-2">
         <FilterChip
-          active={vue === 'cours'}
+          active={!cherche && vue === 'cours'}
           label={`En cours (${requests.length - counts.done})`}
           onClick={() => changerVue('cours')}
         />
         <FilterChip
-          active={vue === 'historique'}
+          active={!cherche && vue === 'historique'}
           label={`Historique (${counts.done})`}
           onClick={() => changerVue('historique')}
         />
@@ -197,9 +262,9 @@ export default function AdminSubmissions() {
         <EmptyState icon={Inbox} title="Demandes indisponibles" subtitle="Le serveur a refusé la lecture des demandes." />
       ) : visible.length === 0 && !loading ? (
         <EmptyState
-          title="Aucune demande dans cette vue"
+          title={cherche ? 'Aucune demande ne correspond' : 'Aucune demande dans cette vue'}
           subtitle={
-            vue === 'historique'
+            cherche ? 'Modifiez la recherche ou les dates, ou effacez le filtre.' : vue === 'historique'
               ? 'Les dossiers terminés ou clôturés seront conservés ici.'
               : 'Les formulaires publics — location, achat, candidature… — apparaîtront ici dès leur dépôt.'
           }
@@ -223,6 +288,7 @@ export default function AdminSubmissions() {
                 <tr key={r.id} className="align-top">
                   <td data-label="Référence" className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-acier-800">
                     {r.reference}
+                    <div className="font-sans font-normal text-slate-500">{fmtDay(r.createdAt)}</div>
                   </td>
                   <td data-label="Nature" className="px-4 py-3">
                     <div className="font-medium text-acier-900">{KIND_LABELS[r.kind] ?? r.kind}</div>
@@ -432,7 +498,11 @@ function DecisionBox({
             qu'on vient les relire, le jour où quelqu'un conteste. */}
         {statut === 'DONE' && (
           <div className="mt-3">
-            <ProofPanel requestId={request.id} peutDeposer={false} exigence="close" />
+            <ProofPanel
+              requestId={request.id}
+              peutDeposer={false}
+              exigence={request.kind === 'RENTAL' ? 'aucune' : 'close'}
+            />
           </div>
         )}
       </div>
@@ -512,10 +582,16 @@ function DecisionBox({
       )}
 
       {/* Les pièces, dès que la prestation court : c'est le moment où elles se
-          produisent. Leur absence est signalée, elle ne bloque pas VOLTA. */}
+          produisent. Aucune n'est obligatoire.
+          Location d'engin : VOLTA n'a pas toujours le bon signé, on ne lui
+          demande rien ; elle lit seulement ce que le fournisseur a versé. */}
       {enCours && (
         <div className="mt-3">
-          <ProofPanel requestId={request.id} peutDeposer exigence="facultative" />
+          <ProofPanel
+            requestId={request.id}
+            peutDeposer={request.kind !== 'RENTAL'}
+            exigence={request.kind === 'RENTAL' ? 'aucune' : 'facultative'}
+          />
         </div>
       )}
 
@@ -790,6 +866,19 @@ function OrientationBox({
   )
 }
 
+/** La fiche du candidat : son compte s'il en a un, sinon une création déjà remplie. */
+function ficheTechnicien(request: AdminRequestView, users: User[]): FicheCompte {
+  const mail = request.contact.email?.trim().toLowerCase()
+  const u = users.find((x) => x.id === request.createdUserId) ?? users.find((x) => mail && x.email?.toLowerCase() === mail)
+  if (u) {
+    // Un fournisseur ou un administrateur garde son rôle : lui seul se changerait à la main.
+    const role = u.role === 'CLIENT' ? 'TECHNICAL' : u.role
+    return { id: u.id, form: { name: u.name, email: u.email, phone: u.phone, role, company: u.company, city: u.city } }
+  }
+  const { name, email, phone, city } = request.contact
+  return { form: { name, email, phone, city: city || request.location || '' } }
+}
+
 function RequestDetailModal({
   request,
   onClose,
@@ -917,6 +1006,17 @@ function RequestDetailModal({
           <>
             <MeetingBox request={request} onSaved={onAdvanced} onError={onError} />
             <OrientationBox request={request} onSaved={onAdvanced} onError={onError} />
+            {/* Acceptée puis close, une candidature garde l'accès au compte qu'elle a ouvert. */}
+            {!provisioned && (request.createdUserId || flowIndex(request.status) >= flowIndex('VALIDATED')) && (
+              <Link
+                to="/admin/users"
+                state={{ fiche: ficheTechnicien(request, users) }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-btp-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-btp-600"
+              >
+                <UserPlus size={15} />
+                Ouvrir son accès technicien
+              </Link>
+            )}
           </>
         )}
 

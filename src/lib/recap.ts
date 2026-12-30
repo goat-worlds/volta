@@ -1,3 +1,4 @@
+import { libelleClient } from './etapes'
 import { etatCommande, type MyRequestView } from '../services/requests'
 import type { PurchaseRequest } from '../store/types'
 
@@ -46,7 +47,7 @@ function deDemande(r: MyRequestView): LigneRecap {
           : r.status === 'MISSION' || r.status === 'DONE'
             ? { etat: etatC.libelle, classe: etatC.classe }
             : r.status === 'CLOSED'
-              ? CLOTURE
+              ? { ...CLOTURE, etat: r.statusBeforeClosing ? libelleClient(r) : CLOTURE.etat }
               : ATTENTE),
     // Une prestation démarrée est une commande, même d'avant le bon de commande.
     commande: commande || r.status === 'MISSION' || r.status === 'DONE',

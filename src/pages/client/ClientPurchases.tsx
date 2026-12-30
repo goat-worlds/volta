@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Phone, ShoppingCart, X } from 'lucide-react'
 import { apiPost } from '../../store/api'
 import BandeauNouveautes, { PastilleNouveau } from '../../components/requests/BandeauNouveautes'
-import { useNouveautes } from '../../lib/nouveautes'
+import { useLuEnPartant, useNouveautes } from '../../lib/nouveautes'
 import { useStore } from '../../store/StoreContext'
 import { useLiveResource } from '../../store/useLiveResource'
 import type { PurchaseRequest } from '../../store/types'
@@ -47,12 +47,7 @@ export default function ClientPurchases() {
   const { currentUser, retryConnection: resynchroniser } = useStore()
   const { nouveaux, marquer } = useNouveautes('achats', currentUser?.id, data)
 
-  // Quitter la page vaut lecture : la pastille du menu redescend.
-  const affiches = useRef(data)
-  useEffect(() => {
-    affiches.current = data
-  })
-  useEffect(() => () => marquer(affiches.current ?? []), [marquer])
+  useLuEnPartant(data, marquer)
   const erreur = erreurVive ? 'Chargement impossible' : null
   const [encours, setEncours] = useState<string | null>(null)
   const toast = useToast()

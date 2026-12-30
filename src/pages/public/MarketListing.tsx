@@ -21,7 +21,7 @@ import { getListing, requestOffer } from '../../services/market'
 import { trackViewItem } from '../../lib/analytics'
 import { LISTING_CONDITION } from '../../lib/statuses'
 import { TextAreaField, TextField, CompteurField, VilleField } from '../../components/requests/fields'
-import { fmtPrice } from '../../components/ui'
+import { LevelBadge, fmtPrice } from '../../components/ui'
 import { NotFound } from '../errors'
 import EmailNotice from '../../components/requests/EmailNotice'
 import RequestTimeline from '../../components/requests/RequestTimeline'
@@ -235,7 +235,8 @@ export default function MarketListing() {
           </div>
 
           <div className="mt-6">
-            <span className="font-mono text-xs font-bold text-papier-600">{listing.reference}</span>
+            <span className="font-mono text-xs font-bold text-papier-600">{listing.reference}</span>{' '}
+            <LevelBadge level={listing.level ?? null} />
             <h1 className="volta-display mt-1 text-4xl text-acier-900">{listing.title}</h1>
             <p className="mt-1 text-sm font-medium uppercase tracking-wide text-papier-600">
               {listing.brand} {listing.model}

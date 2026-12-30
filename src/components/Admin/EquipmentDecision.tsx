@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { AlertTriangle, Award, Check, EyeOff, Send, Undo2, X } from 'lucide-react'
+import { AlertTriangle, Check, EyeOff, Send, Undo2, X } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
+import { apiPost } from '../../store/api'
+import NiveauSelect from './NiveauSelect'
 import type { Equipment, Level } from '../../store/types'
 
 /**
@@ -18,12 +20,6 @@ import type { Equipment, Level } from '../../store/types'
  * directeur croyait avoir publié un engin resté invisible.
  */
 
-const LEVELS: { value: Level; label: string; hint: string }[] = [
-  { value: 'BASIC', label: 'Basique', hint: 'Conforme, sans distinction particulière' },
-  { value: 'SILVER', label: 'Silver', hint: 'Bon état général, entretien suivi' },
-  { value: 'GOLD', label: 'Gold', hint: 'État remarquable, dossier complet' },
-]
-
 export default function EquipmentDecision({
   equipment,
   onDone,
@@ -33,7 +29,7 @@ export default function EquipmentDecision({
   onDone?: (message: string) => void
 }) {
   const {
-    referenceEquipment, rejectEquipment, requestCorrection, publishEquipment, unpublishEquipment,
+    referenceEquipment, rejectEquipment, requestCorrection, publishEquipment, unpublishEquipment, reload,
   } = useStore()
 
   const [level, setLevel] = useState<Level>('GOLD')
@@ -71,30 +67,7 @@ export default function EquipmentDecision({
         {banner}
 
         <div className="mb-4">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
-            <Award size={13} />
-            Niveau attribué
-          </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {LEVELS.map((l) => (
-              <button
-                key={l.value}
-                type="button"
-                onClick={() => setLevel(l.value)}
-                aria-pressed={level === l.value}
-                className={`rounded-lg border-2 p-2.5 text-left transition ${
-                  level === l.value
-                    ? 'border-btp-500 bg-btp-50'
-                    : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <div className={`text-sm font-bold ${level === l.value ? 'text-btp-700' : 'text-acier-900'}`}>
-                  {l.label}
-                </div>
-                <div className="mt-0.5 text-[11px] leading-tight text-slate-500">{l.hint}</div>
-              </button>
-            ))}
-          </div>
+          <NiveauSelect value={level} onChange={setLevel} />
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -131,11 +104,13 @@ export default function EquipmentDecision({
     )
   }
 
-  if (equipment.status === 'REFERENCED') {
+  // Dépublié, il se remet en ligne d'ici : rien d'autre ne le permettait.
+  if (equipment.status === 'REFERENCED' || (equipment.status === 'UNPUBLISHED' && equipment.level)) {
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="mb-1 text-sm font-semibold text-acier-900">
-          Référencé{equipment.level ? ` en ${equipment.level}` : ''} — reste à publier
+          {equipment.status === 'UNPUBLISHED' ? 'Retiré du catalogue' : 'Référencé'}{equipment.level ? ` — niveau ${equipment.level}` : ''}
+          {equipment.status === 'REFERENCED' && ' — reste à publier'}
         </div>
         <p className="mb-3 text-xs text-slate-500">
           Tant qu’il n’est pas publié, cet engin n’apparaît pas au catalogue et ne peut
@@ -164,6 +139,20 @@ export default function EquipmentDecision({
           Visible par les clients, ouvert aux demandes de devis.
         </p>
         {banner}
+        {equipment.adminQualified && (
+          <div className="mb-3">
+            <NiveauSelect
+              value={equipment.level}
+              disabled={busy !== null}
+              onChange={(l) =>
+                void run('niveau', async () => {
+                  await apiPost(`/admin/engins/${equipment.id}/niveau`, { level: l })
+                  await reload()
+                }, `Niveau ${l} enregistré.`)
+              }
+            />
+          </div>
+        )}
         <button
           disabled={busy !== null}
           onClick={() => run('unpub', () => unpublishEquipment(equipment.id), 'Engin dépublié du catalogue.')}

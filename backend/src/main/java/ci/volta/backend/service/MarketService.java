@@ -1,5 +1,6 @@
 package ci.volta.backend.service;
 
+import ci.volta.backend.domain.EquipmentWorkflow;
 import ci.volta.backend.domain.MarketWorkflow;
 import ci.volta.backend.model.DocumentInfo;
 import ci.volta.backend.model.Equipment;
@@ -40,7 +41,9 @@ public class MarketService {
                                Integer year, Integer hours, String location, String condition,
                                Long askingPrice, Boolean negotiable, String description,
                                List<String> photos, List<DocumentInfo> documents,
-                               String equipmentId) {
+                               String equipmentId,
+                               /** Lu seulement quand l'administration écrit. */
+                               String level) {
     }
 
     public record ReviewInput(String note) {
@@ -72,11 +75,11 @@ public class MarketService {
                                 String location, String condition, long askingPrice,
                                 boolean negotiable, String description, List<String> photos,
                                 List<DocumentInfo> documents, boolean featured,
-                                String publishedAt) {
+                                String publishedAt, String level) {
         static PublicListing of(SaleListing l) {
             return new PublicListing(l.id, l.reference, l.title, l.categoryId, l.brand, l.model,
                     l.year, l.hours, l.location, l.condition, l.askingPrice, l.negotiable,
-                    l.description, l.photos, l.documents, l.featured, l.publishedAt);
+                    l.description, l.photos, l.documents, l.featured, l.publishedAt, l.level);
         }
     }
 
@@ -236,6 +239,34 @@ public class MarketService {
         apply(l, in, true);
         l = listings.save(l);
         audit.record("LISTING_CREATED", "LISTING", l.id, l.reference, l.title);
+        return l;
+    }
+
+    /**
+     * L'administration met en vente elle-même : l'annonce naît publiée.
+     *
+     * Personne d'autre que VOLTA n'examinerait l'annonce ; la soumettre à
+     * soi-même n'ajouterait que deux clics et une notification.
+     */
+    public SaleListing createPublished(ListingInput in, String sellerId) {
+        currentUser.requireRole(CurrentUser.ROLE_ADMIN);
+        SaleListing l = new SaleListing();
+        l.id = shortId("sale");
+        l.reference = references.next(ReferenceService.LISTING);
+        l.sellerId = sellerId;
+        l.createdAt = today();
+        apply(l, in, true);
+        validateComplete(l);
+        l.status = MarketWorkflow.PUBLISHED;
+        l.publishedAt = today();
+        l = listings.save(l);
+        audit.record("LISTING_PUBLISHED", "LISTING", l.id, l.reference,
+                l.title + (l.level == null ? "" : " — niveau " + l.level) + " (créée par l'administration)");
+        if (!sellerId.equals(currentUser.requireId())) {
+            String message = "VOLTA a mis en vente « " + l.title + " » pour vous sur Volta Market";
+            notifyUser(sellerId, CurrentUser.ROLE_SUPPLIER, message);
+            ecrire(sellerId, message, "/supplier/vendre");
+        }
         return l;
     }
 
@@ -598,6 +629,16 @@ public class MarketService {
             l.photos = new ArrayList<>(eq.photos);
             l.documents = new ArrayList<>(eq.documents);
             l.condition = "OCCASION";
+            l.level = eq.level;
+        }
+        // Un vendeur ne se classe pas lui-même : sa valeur est ignorée.
+        if (in.level() != null && currentUser.isAdmin()) {
+            if (in.level().isBlank()) {
+                l.level = null;
+            } else {
+                EquipmentWorkflow.checkLevel(in.level());
+                l.level = in.level().trim().toUpperCase();
+            }
         }
         if (in.title() != null) l.title = in.title().trim();
         if (in.categoryId() != null) l.categoryId = in.categoryId().trim();

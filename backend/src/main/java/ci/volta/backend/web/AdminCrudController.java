@@ -1,7 +1,10 @@
 package ci.volta.backend.web;
 
 import ci.volta.backend.model.Category;
+import ci.volta.backend.model.Equipment;
 import ci.volta.backend.service.AdminCrudService;
+import ci.volta.backend.service.AdminEnginService;
+import ci.volta.backend.service.VoltaService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,9 +21,28 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminCrudController {
 
     private final AdminCrudService service;
+    private final AdminEnginService engins;
+    private final VoltaService parc;
 
-    public AdminCrudController(AdminCrudService service) {
+    public AdminCrudController(AdminCrudService service, AdminEnginService engins, VoltaService parc) {
         this.service = service;
+        this.engins = engins;
+        this.parc = parc;
+    }
+
+    public record NiveauBody(String level) {
+    }
+
+    /** Un engin à louer, à vendre ou les deux, classé et en ligne aussitôt. */
+    @PostMapping("/admin/engins")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AdminEnginService.EnginCree creerEngin(@RequestBody AdminEnginService.EnginInput body) {
+        return engins.creer(body);
+    }
+
+    @PostMapping("/admin/engins/{id}/niveau")
+    public Equipment changerNiveau(@PathVariable String id, @RequestBody NiveauBody body) {
+        return parc.changeAdminLevel(id, body.level());
     }
 
     @PostMapping("/admin/categories")

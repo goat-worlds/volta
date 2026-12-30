@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 
 /**
  * Ce qui a bougé dans les dossiers du client depuis sa dernière visite.
@@ -15,6 +15,7 @@ export interface Dossier {
   updatedAt: string
   offerAmount?: number | null
   pricing?: { total: number } | null
+  meetingAt?: string | null
 }
 export type Rubrique = 'demandes' | 'achats'
 type Vus = Record<string, string>
@@ -24,7 +25,7 @@ const EVENEMENT = 'volta:nouveautes'
 const RECENT_MS = 48 * 60 * 60 * 1000
 
 const cleDe = (rubrique: Rubrique, compte: string) => `volta_vus:${rubrique}:${compte}`
-const etatDe = (d: Dossier) => `${d.status}|${d.offerAmount ?? ''}|${d.pricing?.total ?? ''}`
+export const etatDe = (d: Dossier) => `${d.status}|${d.offerAmount ?? ''}|${d.pricing?.total ?? ''}${d.meetingAt ? `|${d.meetingAt}` : ''}`
 
 // Navigation privée ou stockage plein : la mémoire suffit pour la visite.
 const memoire = new Map<string, string>()
@@ -95,4 +96,30 @@ export function useNouveautes(rubrique: Rubrique, compte: string | undefined, do
   )
 
   return { nouveaux, marquer }
+}
+
+/**
+ * Quitter la page vaut lecture : la pastille du menu redescend.
+ *
+ * Partir, c'est changer de rubrique, mais aussi recharger, fermer l'onglet ou
+ * passer à une autre application : dans ces cas React ne démonte rien.
+ */
+export function useLuEnPartant(dossiers: Dossier[] | null, marquer: (vus: Dossier[]) => void) {
+  const affiches = useRef(dossiers)
+  useEffect(() => {
+    affiches.current = dossiers
+  })
+  useEffect(() => {
+    const lu = () => marquer(affiches.current ?? [])
+    const masquee = () => {
+      if (document.visibilityState === 'hidden') lu()
+    }
+    window.addEventListener('pagehide', lu)
+    document.addEventListener('visibilitychange', masquee)
+    return () => {
+      window.removeEventListener('pagehide', lu)
+      document.removeEventListener('visibilitychange', masquee)
+      lu()
+    }
+  }, [marquer])
 }

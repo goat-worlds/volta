@@ -7,6 +7,7 @@
  */
 import type { AdminRequestView } from '../services/requests'
 import type { Category, Equipment } from '../store/types'
+import { estPorteChar } from './porteChar'
 
 /** Une journée de chantier, la même que pour les commandes du catalogue. */
 export const HEURES_PAR_JOUR = 8
@@ -44,13 +45,15 @@ export function joursDe(p: Record<string, string>): number {
   return d ? Math.max(1, d.n * JOURS_PAR_UNITE[d.unite]) : 1
 }
 
-export type UnitePrix = 'heure' | 'jour' | 'unité' | 'personne' | 'forfait'
+export type UnitePrix = 'heure' | 'km' | 'jour' | 'unité' | 'personne' | 'forfait'
 
 export interface Ligne {
   label: string
   quantite: string
   prix: string
   unite: UnitePrix
+  /** Kilomètres du trajet, pour un prix au km. */
+  km?: string
   /** D'où vient le prix prérempli ; absent s'il est à saisir. */
   source?: string
   /** Peut rester sans prix : elle n'est alors pas facturée. */
@@ -91,7 +94,7 @@ export function lignesDe(r: AdminRequestView, equipment: Equipment[], categories
   const engin = (label: string, n: number): Ligne => {
     const e = prixCatalogue(label, equipment, categories)
     return {
-      label, quantite: String(n), unite: 'heure',
+      label, quantite: String(n), unite: racine(label) === 'porte-char' || estPorteChar(e?.categoryId) ? 'km' : 'heure',
       prix: e ? String(e.pricePerDay) : '',
       source: e ? `Prix catalogue : ${e.name}` : undefined,
     }
@@ -126,7 +129,7 @@ export function lignesDe(r: AdminRequestView, equipment: Equipment[], categories
 export const compteEnJours = (l: Ligne) => l.unite === 'heure' || l.unite === 'jour'
 
 export function totalLigne(l: Ligne, jours: number): number {
-  const duree = l.unite === 'heure' ? HEURES_PAR_JOUR * jours : l.unite === 'jour' ? jours : 1
+  const duree = l.unite === 'heure' ? HEURES_PAR_JOUR * jours : l.unite === 'jour' ? jours : l.unite === 'km' ? Number(l.km) || 0 : 1
   return (Number(l.quantite) || 0) * (Number(l.prix) || 0) * duree
 }
 
@@ -136,7 +139,7 @@ const fcfa = (x: number) => `${Math.round(x).toLocaleString('fr-FR').replace(/\s
 export function detailDe(lignes: Ligne[], jours: number, frais: number): string {
   const j = `${jours} jour${jours > 1 ? 's' : ''}`
   const out = lignes.filter((l) => totalLigne(l, jours) > 0).map((l) => {
-    const duree = l.unite === 'heure' ? ` × ${HEURES_PAR_JOUR} h × ${j}` : l.unite === 'jour' ? ` × ${j}` : ''
+    const duree = l.unite === 'heure' ? ` × ${HEURES_PAR_JOUR} h × ${j}` : l.unite === 'jour' ? ` × ${j}` : l.unite === 'km' ? ` × ${l.km} km` : ''
     const par = l.unite === 'forfait' ? '' : `/${l.unite}`
     const q = l.unite === 'forfait' ? '' : `${l.quantite} × `
     const calcul = l.unite === 'forfait' ? '' : `${fcfa(Number(l.prix))}${par}${duree} = `

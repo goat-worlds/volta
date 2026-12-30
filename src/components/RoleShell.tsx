@@ -40,7 +40,7 @@ export default function RoleShell({ role }: { role: Role }) {
   const links = useMemo(() => linksFor(role, estEntreprise), [role, estEntreprise])
   const unread = unreadNotifications.length
   const notificationsTo = links.find((l) => l.to.endsWith('/notifications'))?.to
-  const badges = useShellBadges(role)
+  const badges = useShellBadges(role, location.pathname)
   const theme = roleTheme(role)
   const space = SPACE_LABEL[role]
   const accountTo = `${HOME_BY_ROLE[role]}/compte`

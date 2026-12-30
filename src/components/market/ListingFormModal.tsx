@@ -4,6 +4,7 @@ import { CheckboxField, SelectField, TextAreaField, TextField, VilleField } from
 import { DocumentUploader, PhotoUploader } from '../supplier/FileUploaders'
 import { useToast } from '../feedback/Toaster'
 import { createListing, updateListing } from '../../services/market'
+import NiveauSelect from '../Admin/NiveauSelect'
 import { useStore } from '../../store/StoreContext'
 import type { ListingInput, SaleListing } from '../../store/types'
 
@@ -24,6 +25,7 @@ const EMPTY: ListingInput = {
   photos: [],
   documents: [],
   equipmentId: null,
+  level: null,
 }
 
 function depuis(l: SaleListing): ListingInput {
@@ -79,6 +81,7 @@ function Formulaire({ listing, onClose, onSaved }: { listing?: SaleListing; onCl
       description: eq.description,
       photos: eq.photos,
       documents: eq.documents,
+      level: eq.level,
       condition: 'OCCASION',
     }))
   }
@@ -122,6 +125,9 @@ function Formulaire({ listing, onClose, onSaved }: { listing?: SaleListing; onCl
         <TextField name="year" label="Année" type="number" value={form.year?.toString() ?? ''} onChange={(v) => set('year', v ? Number(v) : null)} />
         <TextField name="hours" label="Heures" type="number" value={form.hours?.toString() ?? ''} onChange={(v) => set('hours', v ? Number(v) : null)} />
       </div>
+      {currentUser?.role === 'ADMIN' && (
+        <NiveauSelect value={form.level ?? ''} onChange={(v) => set('level', v)} />
+      )}
       <VilleField name="location" label="Localisation" required value={form.location} onChange={(v) => set('location', v)} />
       <TextField name="askingPrice" label="Prix demandé (FCFA)" type="number" required value={form.askingPrice ? String(form.askingPrice) : ''} onChange={(v) => set('askingPrice', Number(v) || 0)} />
       <CheckboxField name="negotiable" label="Prix négociable" value={form.negotiable ? 'oui' : ''} onChange={(v) => set('negotiable', v === 'oui')} />

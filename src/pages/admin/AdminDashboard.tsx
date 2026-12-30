@@ -8,7 +8,8 @@ import { fmtPrice } from "../../components/ui";
 import GuideCards from "../../components/GuideCards";
 import { CarteGraphique, Colonnes } from "../../components/charts/Graphiques";
 import { aujourdhui, lignesStat, reculer, serie } from "../../lib/statistiques";
-import type { PurchaseRequest } from "../../store/types";
+import { achatAttendVolta } from "../../services/market";
+import type { PurchaseRequest, SaleListing } from "../../store/types";
 
 export default function AdminDashboard() {
   // Le contrôle d'accès est porté par RequireRole autour de tout l'espace :
@@ -18,6 +19,9 @@ export default function AdminDashboard() {
   // monte à chaque nouvelle commande et descend dès qu'elle est traitée.
   const { data: demandes } = useLiveResource<AdminRequestView[]>("/admin/requests");
   const { data: achats } = useLiveResource<PurchaseRequest[]>("/market/requests");
+  const { data: annonces } = useLiveResource<SaleListing[]>("/market/listings/mine");
+  const achatsATraiter = (achats ?? []).filter(achatAttendVolta);
+  const annoncesAExaminer = (annonces ?? []).filter((l) => l.status === "SUBMITTED");
   // Les trente derniers jours ; le détail est dans Statistiques.
   const lignes = lignesStat(demandes ?? [], achats ?? []);
   const debut = reculer(aujourdhui(), 29);
@@ -55,7 +59,16 @@ export default function AdminDashboard() {
             {aTraiter.length - commandesATraiter.length} nouvelle{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""} demande{aTraiter.length - commandesATraiter.length > 1 ? "s" : ""}
           </p>
         </div>
-        {aTraiter.length === 0 ? (
+        {achatsATraiter.length + annoncesAExaminer.length > 0 && (
+          <Link to="/admin/market" className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100">
+            <span>
+              Volta Market : {achatsATraiter.length} achat{achatsATraiter.length > 1 ? "s" : ""} à suivre ·{" "}
+              {annoncesAExaminer.length} annonce{annoncesAExaminer.length > 1 ? "s" : ""} à examiner
+            </span>
+            <ArrowRight size={14} />
+          </Link>
+        )}
+        {aTraiter.length === 0 && achatsATraiter.length + annoncesAExaminer.length > 0 ? null : aTraiter.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">Rien en attente. Tout est traité.</p>
         ) : (
           <ul className="mt-3 divide-y divide-slate-100">

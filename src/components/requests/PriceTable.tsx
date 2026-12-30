@@ -10,12 +10,15 @@ import type { PriceBreakdown } from '../../services/requests'
 export default function PriceTable({ pricing }: { pricing: PriceBreakdown }) {
   const jours = `${pricing.durationDays} jour${pricing.durationDays > 1 ? 's' : ''}`
   const heure = pricing.unit === 'HOUR' && pricing.durationHours != null
+  const km = pricing.unit === 'KM'
   const lignes: [string, string][] = [
-    [heure ? 'Prix proposé par défaut / heure' : 'Prix proposé par défaut / jour', fmtPrice(pricing.unitPrice)],
-    ['Durée', heure ? `${pricing.durationHours} h (${jours})` : jours],
+    [km ? 'Prix par km' : heure ? 'Prix proposé par défaut / heure' : 'Prix proposé par défaut / jour', fmtPrice(pricing.unitPrice)],
+    km ? ['Distance', `${pricing.distanceKm} km`] : ['Durée', heure ? `${pricing.durationHours} h (${jours})` : jours],
     ...(pricing.quantity > 1 ? [['Quantité', `${pricing.quantity} engins`] as [string, string]] : []),
     ['Sous-total', fmtPrice(pricing.subtotal)],
-    ['Frais supplémentaires', fmtPrice(pricing.extraFees)],
+    ...(km && !pricing.extraFees
+      ? []
+      : [[km ? 'Complément, minimum hors Abidjan' : 'Frais supplémentaires', fmtPrice(pricing.extraFees)] as [string, string]]),
   ]
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200">

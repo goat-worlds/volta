@@ -1,10 +1,11 @@
 import VilleInput from '../../components/VilleInput'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Ban, Pencil, RotateCcw, Trash2, UserPlus } from 'lucide-react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { Ban, Copy, Pencil, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import { useStore, type UserInput } from '../../store/StoreContext'
 import { Button, Card, Modal, PageTitle } from '../../components/ui'
 import ConfirmModal, { type Confirmation } from '../../components/ConfirmModal'
+import { motDePasseSimple } from '../../lib/motDePasse'
 import { apiDelete, apiPost, errorMessage } from '../../store/api'
 import { useToast } from '../../components/feedback/Toaster'
 import type { Role, User } from '../../store/types'
@@ -33,6 +34,14 @@ const ROLE_LABEL: Record<Role, string> = {
 
 const EMPTY: UserInput = { name: '', email: '', phone: '', role: 'CLIENT', company: '', city: '', password: '' }
 
+const nouveauTechnicien = (): UserInput => ({ ...EMPTY, role: 'TECHNICAL', password: motDePasseSimple() })
+
+/** Ce qu'une candidature acceptée transmet : la fiche à ouvrir, déjà remplie. */
+export interface FicheCompte {
+  id?: string
+  form: Partial<UserInput>
+}
+
 export default function AdminUsers() {
   const { users, currentUser, createUser, updateUser, reload } = useStore()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
@@ -42,12 +51,17 @@ export default function AdminUsers() {
   // `null` ferme la fenêtre ; un objet sans id est une création.
   // La page Vérifications y mène pour ouvrir un compte technicien (?nouveau=TECHNICAL).
   const [params, setParams] = useSearchParams()
-  const [editing, setEditing] = useState<{ id?: string; form: UserInput } | null>(() =>
-    params.get('nouveau') === 'TECHNICAL' ? { form: { ...EMPTY, role: 'TECHNICAL' } } : null,
+  // Passée par l'état de navigation : un e-mail n'a rien à faire dans une adresse.
+  const fiche = (useLocation().state as { fiche?: FicheCompte } | null)?.fiche
+  const [editing, setEditing] = useState<{ id?: string; form: UserInput } | null>(() => {
+    if (fiche?.id) return { id: fiche.id, form: { ...EMPTY, ...fiche.form, password: undefined } }
+    if (fiche) return { form: { ...nouveauTechnicien(), ...fiche.form } }
+    return params.get('nouveau') === 'TECHNICAL' ? { form: nouveauTechnicien() } : null
+  }
   )
   const fermer = () => {
     setEditing(null)
-    if (params.has('nouveau')) setParams({}, { replace: true })
+    if (params.has('nouveau') || fiche) setParams({}, { replace: true })
   }
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -57,6 +71,11 @@ export default function AdminUsers() {
 
   const openCreate = () => {
     setEditing({ form: { ...EMPTY } })
+    setFormError(null)
+  }
+
+  const openTechnicien = () => {
+    setEditing({ form: nouveauTechnicien() })
     setFormError(null)
   }
 
@@ -149,13 +168,22 @@ export default function AdminUsers() {
             : 'Comptes de la plateforme VOLTA.'
         }
         actions={
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-amber-500"
-          >
-            <UserPlus size={15} />
-            Nouveau compte
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={openTechnicien}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-acier-900 transition hover:border-btp-400"
+            >
+              <UserPlus size={15} />
+              Nouveau technicien
+            </button>
+            <button
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-amber-500"
+            >
+              <UserPlus size={15} />
+              Nouveau compte
+            </button>
+          </div>
         }
       />
 
@@ -288,19 +316,43 @@ export default function AdminUsers() {
               {!editing.id && (
                 <div>
                   <label className={label} htmlFor="compte-5">Mot de passe initial</label>
-                  <input
-                    id="compte-5"
-                    autoComplete="new-password"
-                    type="password"
-                    minLength={8}
-                    className={field}
-                    placeholder="8 caractères minimum"
-                    value={editing.form.password ?? ''}
-                    onChange={(e) => set({ password: e.target.value })}
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      id="compte-5"
+                      autoComplete="off"
+                      type="text"
+                      minLength={8}
+                      className={`${field} font-mono`}
+                      placeholder="8 caractères minimum"
+                      value={editing.form.password ?? ''}
+                      onChange={(e) => set({ password: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Copier l’e-mail et le mot de passe"
+                      onClick={() =>
+                        void navigator.clipboard
+                          ?.writeText(`${editing.form.email ?? ''} / ${editing.form.password ?? ''}`)
+                          .then(() => showToast('Identifiants copiés.'))
+                      }
+                      className="shrink-0 rounded-lg border border-slate-300 px-3 text-slate-600 hover:bg-slate-50"
+                    >
+                      <Copy size={15} />
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    À remettre à la personne : il n’est plus affiché ensuite. Elle le change dans son compte.
+                  </p>
                 </div>
               )}
             </div>
+
+            {editing.id && fiche?.id === editing.id && (
+              <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">
+                Ce compte existe déjà : enregistrez pour le confirmer en « Équipe technique ». La personne garde son mot de
+                passe ; si elle l’a oublié, « Mot de passe oublié » sur la page de connexion.
+              </p>
+            )}
 
             {formError && <p className="text-sm text-red-600">{formError}</p>}
 

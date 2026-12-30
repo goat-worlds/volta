@@ -99,6 +99,8 @@ export interface Equipment {
   supplierId: string
   status: EquipmentStatus
   level: Level | null
+  /** Niveau décidé par l'administration, sans inspection : elle peut le corriger. */
+  adminQualified?: boolean | null
   declaredCondition: string
   createdAt: string
   /**
@@ -346,6 +348,8 @@ export interface PublicListing {
   documents: DocumentInfo[]
   featured: boolean
   publishedAt: string | null
+  /** Attribué par VOLTA ; vide quand l'annonce n'a pas été classée. */
+  level?: Level | null
 }
 
 /** L'annonce telle que le vendeur et l'administration la voient. */
@@ -374,6 +378,8 @@ export interface ListingInput {
   photos: string[]
   documents: DocumentInfo[]
   equipmentId?: string | null
+  /** Lu seulement quand l'administration écrit ; '' retire le niveau. */
+  level?: Level | '' | null
 }
 
 export type PurchaseStage =

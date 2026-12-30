@@ -5,6 +5,7 @@ import { ArrowRight, ChevronDown, MapPin } from 'lucide-react'
 import { useStore } from '../../store/StoreContext'
 import { EmptyState, LevelBadge, fmtPrice } from '../../components/ui'
 import { PageHero, Reveal, Section } from '../../components/site/SiteKit'
+import { uniteDuPrix } from '../../lib/porteChar'
 
 /**
  * Le catalogue de location.
@@ -163,7 +164,7 @@ export default function Catalogue() {
             </select>
 
             <label className={LABEL} htmlFor="cat-price">
-              Prix max / heure (FCFA)
+              Prix max / heure ou km (FCFA)
             </label>
             <input
               id="cat-price"
@@ -230,7 +231,7 @@ export default function Catalogue() {
                           </div>
                           <div className="mt-2 flex items-center justify-between">
                             <span className="font-bold text-btp-600">
-                              {fmtPrice(e.pricePerDay)} / heure
+                              {fmtPrice(e.pricePerDay)} / {uniteDuPrix(e.categoryId)}
                             </span>
                             <span
                               className={`text-xs font-medium ${e.available ? 'text-emerald-600' : 'text-red-500'}`}
